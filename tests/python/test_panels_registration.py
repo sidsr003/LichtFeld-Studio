@@ -379,6 +379,7 @@ def test_all_good_registers_in_order_with_rendering_first(panels_module, monkeyp
     expected_panels = [
         "RenderingPanel",
         "TrainingPanel",
+        "SelectiveRefinementPanel",
         "NewProjectPanel",
         "ResumeCheckpointPanel",
         "ExportPanel",

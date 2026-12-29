@@ -279,6 +279,11 @@ def _build_builtin_panel_steps(lf):
         lf.register_class(TrainingPanel)
         lf.register_class(ExternalTrainingPanel)
 
+    def selective_refinement_panel():
+        from .selective_refinement_panel import SelectiveRefinementPanel
+
+        lf.register_class(SelectiveRefinementPanel)
+
     def import_panels():
         _register_lazy_panel(lf, "new_project")
         _register_lazy_panel(lf, "resume_checkpoint")
@@ -402,6 +407,7 @@ def _build_builtin_panel_steps(lf):
     return [
         ("rendering_panel", rendering_panel),
         ("training_panel", training_panel),
+        ("selective_refinement_panel", selective_refinement_panel),
         ("import_panels", import_panels),
         ("operators", operators),
         ("sequencer_ops", sequencer_ops),

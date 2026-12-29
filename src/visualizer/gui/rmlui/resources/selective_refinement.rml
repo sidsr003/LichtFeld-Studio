@@ -1,0 +1,12 @@
+<rml>
+<head>
+  <link type="text/template" href="docked_panel.rml"/>
+  <link type="text/rcss" href="selective_refinement.rcss"/>
+</head>
+<body template="docked-panel">
+  <span class="section-label">@tr:selective_refinement.title</span>
+  <p>@tr:selective_refinement.description</p>
+  <p class="text-disabled">@tr:selective_refinement.not_available</p>
+  <button class="btn btn--primary btn--full" disabled="disabled">@tr:selective_refinement.record</button>
+</body>
+</rml>
