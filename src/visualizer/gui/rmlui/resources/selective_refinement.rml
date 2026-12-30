@@ -3,10 +3,14 @@
   <link type="text/template" href="docked_panel.rml"/>
   <link type="text/rcss" href="selective_refinement.rcss"/>
 </head>
-<body template="docked-panel">
-  <span class="section-label">@tr:selective_refinement.title</span>
+<body template="docked-panel" data-model="selective_refinement">
   <p>@tr:selective_refinement.description</p>
-  <p class="text-disabled">@tr:selective_refinement.not_available</p>
-  <button class="btn btn--primary btn--full" disabled="disabled">@tr:selective_refinement.record</button>
+  <span class="section-label">@tr:selective_refinement.output_folder</span>
+  <p data-if="has_folder">{{folder}}</p>
+  <p class="text-disabled" data-if="!has_folder">@tr:selective_refinement.no_folder</p>
+  <button class="btn btn--secondary btn--full" data-attrif-disabled="recording" data-event-click="choose_folder">@tr:selective_refinement.choose_folder</button>
+  <button class="btn btn--primary btn--full" data-attrif-disabled="!can_record" data-event-click="toggle_record">{{record_label}}</button>
+  <div class="separator"/>
+  <p data-if="has_status" data-class-status-error="has_error">{{status}}</p>
 </body>
 </rml>
