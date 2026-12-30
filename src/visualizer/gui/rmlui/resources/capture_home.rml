@@ -1,0 +1,56 @@
+<rml>
+<head>
+  <link type="text/template" href="docked_panel.rml"/>
+  <link type="text/rcss" href="capture_home.rcss"/>
+</head>
+<body template="docked-panel" data-model="capture_home">
+  <div class="ch-root">
+    <span class="section-label">@tr:capture_home.title</span>
+
+    <div data-if="is_idle">
+      <p class="text-disabled">@tr:capture_home.intro</p>
+      <button class="btn btn--secondary ch-wide" data-event-click="browse_first">@tr:capture_home.choose_first</button>
+      <p data-if="can_start">{{first_video}}</p>
+      <div class="ch-chips">
+        <span class="ch-chip" data-class-is-on="dense" data-event-click="toggle_dense">@tr:capture_home.dense</span>
+        <span class="ch-chip" data-class-is-on="refine" data-event-click="toggle_refine" title="@tr:capture_home.refine_hint">@tr:capture_home.refine</span>
+      </div>
+      <button class="btn btn--primary ch-wide" data-attrif-disabled="!can_start" data-event-click="start">@tr:capture_home.start</button>
+    </div>
+
+    <p data-if="status != ''">{{status}}</p>
+    <p class="ch-error" data-if="has_error">{{error}}</p>
+
+    <div data-if="has_videos">
+      <span class="section-label">@tr:capture_home.videos</span>
+      <div data-for="video : videos" data-attr-class="video.cls" data-event-click="pick_video(video.index)">
+        <span class="ch-video__name">{{video.name}}</span>
+        <span class="ch-video__detail">{{video.detail}}</span>
+      </div>
+    </div>
+
+    <div data-if="is_waiting">
+      <span class="section-label">@tr:capture_home.add_room</span>
+      <p class="text-disabled" data-if="!choosing_moment">@tr:capture_home.pick_video</p>
+      <p class="text-disabled" data-if="choosing_moment">@tr:capture_home.pick_moment</p>
+      <div class="ch-moments" data-if="choosing_moment">
+        <div data-for="moment : moments" data-attr-class="moment.cls" data-event-click="pick_moment(moment.index)">
+          <div class="ch-moment__image" data-attr-style="moment.style"></div>
+          <span class="ch-moment__time">{{moment.time}}</span>
+        </div>
+      </div>
+      <p data-if="moment_text != ''">{{moment_text}}</p>
+      <button class="btn btn--secondary ch-wide" data-event-click="browse_next">@tr:capture_home.choose_next</button>
+      <p data-if="next_video != ''">{{next_video}}</p>
+      <button class="btn btn--primary ch-wide" data-attrif-disabled="!can_add" data-event-click="add_room">@tr:capture_home.add</button>
+      <button class="btn btn--secondary ch-wide" data-event-click="finish">@tr:capture_home.finish</button>
+    </div>
+
+    <div data-if="is_finished">
+      <button class="btn btn--primary ch-wide" data-attrif-disabled="!can_export" data-event-click="export">@tr:capture_home.export</button>
+    </div>
+
+    <button class="btn btn--secondary ch-wide ch-discard" data-if="!is_idle" data-attrif-disabled="!can_export" data-event-click="discard">@tr:capture_home.discard</button>
+  </div>
+</body>
+</rml>

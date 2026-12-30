@@ -3123,6 +3123,18 @@ namespace lfs::slam {
         return impl_->motion.imageUp(timestamp);
     }
 
+    void Tracker::setClipAnchor(const uint32_t clip_id, const double local_time) {
+        impl_->engine->setClipAnchor(clip_id, local_time);
+    }
+
+    void Tracker::settle(Snapshot& state, const std::function<void()>& publish) {
+        impl_->engine->drainMapping([&] {
+            impl_->publishMonoSnapshot(state, false);
+            publish();
+        });
+        impl_->publishMonoSnapshot(state, true);
+    }
+
     void Tracker::publishSnapshot(Snapshot& state, bool force_bulk) {
         impl_->publishMonoSnapshot(state, force_bulk);
     }

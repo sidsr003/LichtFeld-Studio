@@ -27,19 +27,17 @@ Pass any of the following capture sources to the **Capture** panel in the GUI or
 | **N-Camera Rigid Rigs** | Multiple synchronized videos + rig JSON | Pass a multi-camera calibration JSON via `--slam-calibration` to track arbitrary rigid N-camera arrays (`PINHOLE`, `OPENCV`, or `OPENCV_FISHEYE`) with coupled rig bundle adjustment. |
 | **VI-MCAP & LiDAR-Inertial** | `.mcap`, Tersus MVP-S1 capture folder, `.pcd` | Streams IMU (`gyro`/`accel`), LiDAR scans, and stereo fisheye images through an IESKF + voxel surfel map + global 6-DOF GNC loop-closure pipeline with optional LiDAR-anchored visual refinement and colorized metric point clouds. |
 
-## Matching clips by hand
+## Capture Home: one map, room by room
 
-Separate clips are tracked into their own maps and then merged. If some clips are reported as unmerged although they show the same place (typically a doorway), turn on **Match clips by hand** in the Capture panel before starting SLAM. It is offered for two or more videos, processed untrimmed.
+The **Capture Home** tab builds a single map from several videos.
 
-1. When tracking finishes, the **Match clips** window opens with one node per clip.
-2. Click two clips. In each strip, click the first and last frame that show the same place, then **Add connection**. Both ranges should view the place from a similar direction.
-3. Each connection is tested at once: green is good, amber is usable but poorly constrained, red does not hold.
-4. **Merge clips**. Only clips in the largest linked group are merged.
+1. Choose the first video and press **Start**. It is tracked like any single video.
+2. When it has finished, pick the video the next one starts from, click the view where it begins, choose the next video and press **Add room**.
+3. Repeat from any moment of any video, then **Finish house** and **Export dataset and open it**.
 
-Each clip stays exactly as it was tracked: its map is copied over with one rotation, translation and scale. No bundle adjustment runs afterwards, and points are not fused or moved, so a point seen by two clips appears once from each.
+The new video's first frames are matched only against what was seen around the chosen moment, and tracking then carries on in the same map, so position, scale and tilt come from that map. Start each video looking at what the chosen view shows, from about the same spot. Frames before the video is located are not used.
 
-- **Level floors.** Gravity is estimated for every clip from the whole of it: the camera's horizon as it turns, and the walls and floor. Clips are then only allowed to turn about that axis, so a doorway decides heading, position and scale but cannot tilt a room. Turning through a wide range of headings in each clip makes this estimate reliable.
-- **More than the doorway.** After the first placement, everything that two clips both see (for instance into the next room) is matched too, and the placement is solved again.
+**Refine whole house at the end** is on by default. It is LichtFeld's usual finishing pass: more matching between overlapping views, loop closing and global bundle adjustment. Turning it off skips all of that, so rooms stay as they were tracked, usually less accurately.
 
 ## Multi-Camera Rig Calibration JSON
 

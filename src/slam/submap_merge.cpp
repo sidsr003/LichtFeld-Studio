@@ -12,7 +12,6 @@
 #include "gpmf_metadata.hpp"
 #include "gpu_service.hpp"
 #include "image_sequence.hpp"
-#include "manual_session.hpp"
 #include "preview.hpp"
 #include "recording_calibration.hpp"
 #include "sift_matcher.hpp"
@@ -2716,18 +2715,6 @@ namespace lfs::slam {
                     kf_to_submap[kid] = UINT32_MAX;
                 }
             }
-            // Hand-placed submaps join first, in the plan's order.
-            const ManualPlan* manual = options.manual.get();
-            const auto next_hand_placed = [&]() -> size_t {
-                if (manual) {
-                    for (const uint32_t i : manual->order) {
-                        if (i < submaps.size() && !merged_flags[i] && !empty_flags[i] && submaps[i].map)
-                            return i;
-                    }
-                }
-                return SIZE_MAX;
-            };
-
             // Merge in greedy passes so submaps that connect indirectly through another submap also align.
             // If strict PlaceDB retrieval stalls with submaps still unmerged (for example cross-FOV
             // fisheye vs rectilinear seams with depressed global BoW cosine), run a relaxed retrieval
@@ -2752,24 +2739,11 @@ namespace lfs::slam {
                         return target_map.numKeyframes() == 0;
                     }();
 
-                    const bool hand_placed = manual && manual->places(si);
-                    const size_t next_manual = next_hand_placed();
-                    if (hand_placed) {
-                        if (si != next_manual)
-                            continue;
-                    } else if (manual) {
-                        continue;
-                    }
-
                     SeamAlignment best_seam;
                     std::vector<SeamAlignment> all_seams;
                     bool gps_seeded = false;
                     engine::Sim3 S_gps_ts;
-                    if (hand_placed && !target_empty) {
-                        // Only the transform: nothing is fused with the clips already there.
-                        best_seam.valid = true;
-                        best_seam.S_target_from_sub = *manual->world_from_submap[si];
-                    } else if (!target_empty) {
+                    if (!target_empty) {
                         // Check whether both target_map and sub_map have verified GPS fits in the same
                         // shared ENU frame: this gives a hard geometric sanity gate against false
                         // visual seams (e.g. near-planar ground homography flips) and a clean fallback
@@ -3386,7 +3360,7 @@ namespace lfs::slam {
             // disconnected submaps into coherent secondary clusters and refining auto-estimated
             // intrinsics on both sides unlocks cluster-to-cluster pooled multi-pair alignment.
             if (allow_cluster_rescue && !disconnected_indices.empty() && report.submaps_merged > 0 &&
-                !manual && !stop.stop_requested()) {
+                !stop.stop_requested()) {
                 const bool target_has_auto = hasUnrefinedAutoMonoCamera(target_camera);
                 if (disconnected_indices.size() >= 2 || (options.run_global_ba && target_has_auto)) {
                     const double pre_ba_budget = std::min(2.5, 0.15 * options.global_ba_budget_seconds);
@@ -3507,7 +3481,7 @@ namespace lfs::slam {
             }
 
             // 5. Joint multi-pass Global BA and cross-submap covisibility enrichment across the unified map.
-            if (options.run_global_ba && !manual && report.submaps_merged > 0 && !stop.stop_requested()) {
+            if (options.run_global_ba && report.submaps_merged > 0 && !stop.stop_requested()) {
                 const size_t total_merged_kfs = [&] {
                     std::lock_guard lock(target_map.mutex);
                     return target_map.numKeyframes();
@@ -5110,9 +5084,7 @@ namespace lfs::slam {
                             st.state = SubmapWorkerState::Merging;
                     }
                 }
-                emit_status_snapshot(live->manual_mailbox
-                                         ? std::format("Preparing {} clips for matching…", chunks.size())
-                                         : std::format("Merging {} submaps & running Global BA…", chunks.size()));
+                emit_status_snapshot(std::format("Merging {} submaps & running Global BA…", chunks.size()));
             }
             SubmapMergeOptions mopts;
             mopts.min_place_score = 0.12f;
@@ -5121,21 +5093,7 @@ namespace lfs::slam {
             mopts.run_global_ba = options.final_sparse_ba_budget_seconds > 0.0;
             mopts.global_ba_budget_seconds =
                 options.final_sparse_ba_budget_seconds > 0.0 ? options.final_sparse_ba_budget_seconds : 10.0;
-            if (live && live->manual_mailbox && live->on_manual_state) {
-                std::vector<std::string> labels;
-                for (const auto& chunk : chunks)
-                    labels.push_back(chunk.clip_label);
-                const auto thumbnail_directory =
-                    std::filesystem::temp_directory_path() /
-                    ("lfs-manual-match-" + core::generate_uuid_v4().to_string());
-                mopts.manual = runManualMatching(
-                    submaps, describeClips(submaps, labels, worker_img_paths, worker_thumbs, thumbnail_directory),
-                    *live->manual_mailbox, live->on_manual_state, stop);
-                std::error_code ec;
-                core::native_fs::remove_all(thumbnail_directory, ec);
-            }
-            if (!stop.stop_requested())
-                out.merge_report = mergeSubmaps(*out.merged_map, out.merged_camera, submaps, mopts, stop);
+            out.merge_report = mergeSubmaps(*out.merged_map, out.merged_camera, submaps, mopts, stop);
         }
         populate_chunk_accounting(out.merge_report);
 

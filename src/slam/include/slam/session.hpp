@@ -22,7 +22,7 @@
 #include <slam/capture_mask.hpp>
 #include <slam/covisibility.hpp>
 #include <slam/gravity_alignment.hpp>
-#include <slam/manual_matching.hpp>
+#include <slam/house.hpp>
 #include <slam/recording.hpp>
 #include <slam/throughput.hpp>
 #include <span>
@@ -142,8 +142,8 @@ namespace lfs::slam {
         double sparse_publish_interval = 0.033;               // Minimum wall seconds between sparse viewport snapshots; zero publishes every pair.
         bool render_live_preview = true;                      // Render CPU feature/match flow preview overlays (disabled in headless CLI).
         int parallel_submap_workers = 0;                      // 0=auto (parallel for offline multi-video), 1=sequential, 2..4=parallel submap workers.
+        bool house = false;                                   // Capture Home: wait for further videos after each one.
         bool auto_order_clips = true;                         // Fast multi-video pre-scan (timestamps/GPS/PlaceDB) to order overlapping clips.
-        bool manual_submap_matching = false;                  // Pause after parallel tracking so the user can connect the clips by hand.
         double rig_display_interval_s = 0.5;                  // Periodic rig display sample interval.
         int rig_face_size = 512;                              // Rectified cubemap face extent for dual-fisheye depth & export.
         size_t maximum_frames = 0;                            // Optional frame limit; zero means the entire source.
@@ -770,7 +770,7 @@ namespace lfs::slam {
         std::vector<ActiveLandmarkSample> active_tracked_landmarks;
         std::vector<SubmapWorkerStatus> submap_workers;
         SubmapMergeSummary submap_merge_summary;
-        std::shared_ptr<const ManualMatchingState> manual_matching; // Null unless manual matching ran.
+        std::shared_ptr<const HouseState> house; // set once a house session has its first video
         std::vector<int> clip_take_group_indices;
         std::vector<std::string> clip_take_labels;
         std::string source_color_matrix = "legacy";
@@ -903,8 +903,10 @@ namespace lfs::slam {
         void start(const Options& options);
         void pause(bool paused);
         void stop();
-        // Tests or applies hand-made clip connections while the session waits for them.
-        void requestManualMatching(ManualRequest request);
+        // Continues a waiting house session with another video, or ends it. Both throw unless the
+        // session is waiting for that choice.
+        void addHouseRoom(HouseRoom room);
+        void finishHouse();
         void releaseFinishedResources();
         void setFollowedSubmap(int chunk_index);
         [[nodiscard]] int followedSubmap() const noexcept;

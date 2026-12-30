@@ -83,6 +83,10 @@ namespace lfs::slam {
         uint8_t beginNewClip(uint32_t clip_id, const Calibration* mono_calibration = nullptr,
                              double time_offset = 0.0, const RecordingMetadata* rig_metadata = nullptr,
                              uint8_t rig_body_index = 0);
+        // See SlamEngine::setClipAnchor. Call straight after beginNewClip.
+        void setClipAnchor(uint32_t clip_id, double local_time);
+        // Waits for background mapping and refreshes `state`, without ending the session.
+        void settle(Snapshot& state, const std::function<void()>& publish);
         void setApertureMasks(uint32_t clip_id, core::Tensor tracking_mask, core::Tensor native_mask);
         void process(const VideoFrame& frame, Snapshot& state,
                      const std::shared_ptr<PreparedSlamFeatures>& prepared = {});

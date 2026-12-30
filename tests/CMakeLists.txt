@@ -2735,16 +2735,6 @@ if(TARGET lfs_slam)
     add_test(NAME slam_tensor_perf_ops_tests COMMAND $<TARGET_FILE:slam_tensor_perf_ops_tests> --gtest_color=no)
     set_tests_properties(slam_tensor_perf_ops_tests PROPERTIES WORKING_DIRECTORY ${PROJECT_SOURCE_DIR} LABELS "slam;tensor;fast;cuda" TIMEOUT 120)
 
-    add_executable(slam_manual_merge_tests test_slam_manual_merge.cpp)
-    target_include_directories(slam_manual_merge_tests PRIVATE
-        ${PROJECT_SOURCE_DIR}/src
-        ${PROJECT_SOURCE_DIR}/src/slam/include
-        ${PROJECT_SOURCE_DIR}/src/slam)
-    target_link_libraries(slam_manual_merge_tests PRIVATE lfs_slam GTest::gtest_main)
-    target_compile_features(slam_manual_merge_tests PRIVATE cxx_std_23)
-    add_test(NAME slam_manual_merge_tests COMMAND $<TARGET_FILE:slam_manual_merge_tests> --gtest_color=no)
-    set_tests_properties(slam_manual_merge_tests PROPERTIES WORKING_DIRECTORY ${PROJECT_SOURCE_DIR} LABELS "slam;fast;cpu" TIMEOUT 120)
-
     add_executable(slam_recovery_tests test_slam_recovery.cpp)
     target_include_directories(slam_recovery_tests PRIVATE ${PROJECT_SOURCE_DIR}/src ${PROJECT_SOURCE_DIR}/src/slam)
     target_link_libraries(slam_recovery_tests PRIVATE lfs_slam GTest::gtest_main)

@@ -1265,6 +1265,7 @@ namespace lfs::slam::engine {
         }
 
         current_clip_id_ = clip_id;
+        clip_anchor_.reset();
         tracking_confident_.store(false, std::memory_order_release);
         has_prev_frame_ = false;
         has_velocity_ = false;
@@ -1296,6 +1297,11 @@ namespace lfs::slam::engine {
             clip_reloc_active_ = false;
         }
         return mono_idx;
+    }
+
+    void SlamEngine::setClipAnchor(const uint32_t clip_id, const double local_time) {
+        clip_anchor_ = {clip_id, local_time};
+        LOG_INFO("SLAM clip {} continues from {:.1f}s of clip {}", current_clip_id_, local_time, clip_id);
     }
 
     SlamEngine::SlamEngine(const CameraModel& camera, EngineConfig config, std::stop_token stop)
@@ -4954,6 +4960,22 @@ namespace lfs::slam::engine {
             if (has_query_neural) {
                 neural_cands = map_.place_db.queryNeural(
                     query_neural, query_k, clip_reloc_active_ ? 0.48f : 0.54f);
+            }
+            if (clip_reloc_active_ && clip_anchor_) {
+                // Only the views around the chosen moment, nearest first, so that a similar-looking
+                // place elsewhere in the map cannot be mistaken for it.
+                std::vector<std::pair<double, uint32_t>> near;
+                for (const uint32_t id : map_.keyframe_order) {
+                    const auto kf = map_.getKeyframe(id);
+                    if (kf && !kf->erased && kf->clip_id == clip_anchor_->first)
+                        near.emplace_back(std::abs(kf->source_local_timestamp - clip_anchor_->second), id);
+                }
+                std::sort(near.begin(), near.end());
+                near.resize(std::min<size_t>(near.size(), 16));
+                neural_cands.clear();
+                cands.clear();
+                for (const auto& [seconds, id] : near)
+                    cands.push_back({id, 1.0f});
             }
             std::vector<uint32_t> recent_ids;
             if (!clip_reloc_active_) {

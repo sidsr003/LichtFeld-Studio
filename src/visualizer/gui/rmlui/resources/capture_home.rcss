@@ -1,0 +1,22 @@
+.ch-root { display: block; padding: 8dp 10dp; }
+.ch-root p { display: block; margin-bottom: 6dp; word-break: break-word; }
+.ch-wide { display: block; width: 100%; margin-bottom: 6dp; }
+.ch-error { color: #f85149; }
+.ch-discard { margin-top: 10dp; }
+
+.ch-chips { display: flex; flex-wrap: wrap; margin-bottom: 8dp; }
+.ch-chip { margin: 0 6dp 4dp 0; padding: 4dp 8dp; border: 1dp #8a8f98; cursor: pointer; }
+.ch-chip.is-on { border-color: #3fb950; background-color: #3fb95030; }
+
+.ch-video { display: flex; align-items: center; margin-bottom: 4dp; padding: 4dp 6dp; border: 1dp #8a8f98; cursor: pointer; }
+.ch-video--selected { border-color: #1f6feb; background-color: #1f6feb40; }
+.ch-video--failed { border-color: #f85149; }
+.ch-video__name { flex: 1 1 0; min-width: 0; word-break: break-word; }
+.ch-video__detail { margin-left: 6dp; color: #9aa0a6; }
+
+.ch-moments { display: flex; flex-wrap: wrap; height: 280dp; margin-bottom: 6dp; overflow: hidden auto; }
+.ch-moment { display: flex; flex-direction: column; width: 100dp; margin: 0 4dp 4dp 0; border: 2dp transparent; cursor: pointer; }
+.ch-moment--selected { border-color: #1f6feb; background-color: #1f6feb40; }
+/* Square, so that a rotated portrait frame stays inside its cell. */
+.ch-moment__image { width: 100dp; height: 100dp; background-color: #00000060; }
+.ch-moment__time { text-align: center; }

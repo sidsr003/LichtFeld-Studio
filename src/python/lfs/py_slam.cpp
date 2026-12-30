@@ -356,7 +356,8 @@ namespace lfs::python {
                    const bool operator_mask,
                    const std::optional<bool> convert_hdr_to_sdr,
                    const std::string& color_transform, const ClipColorTransforms& clip_color_transforms,
-                   const bool ignore_sky, const bool manual_submap_matching) {
+                   const bool ignore_sky,
+                   const bool house) {
                     if (!std::isfinite(final_sparse_ba_budget_seconds) || final_sparse_ba_budget_seconds < 0)
                         throw std::invalid_argument(
                             "final_sparse_ba_budget_seconds must be finite and nonnegative (0 disables final sparse BA)");
@@ -445,10 +446,10 @@ namespace lfs::python {
                     options.bulk_publish_interval = bulk_publish_interval;
                     options.parallel_submap_workers = parallel_submap_workers;
                     options.auto_order_clips = auto_order_clips;
-                    options.manual_submap_matching = manual_submap_matching;
                     options.auto_dynamic_mask = auto_dynamic_mask;
                     options.operator_mask = operator_mask;
                     options.ignore_sky = ignore_sky;
+                    options.house = house;
                     if (capture_range)
                         options.range = *capture_range;
                     options.assume_equirectangular = assume_equirectangular;
@@ -531,66 +532,9 @@ namespace lfs::python {
                 nb::arg("convert_hdr_to_sdr") = nb::none(),
                 nb::arg("color_transform") = "", nb::arg("clip_color_transforms") = ClipColorTransforms{},
                 nb::arg("ignore_sky") = true,
-                nb::arg("manual_submap_matching") = false)
-            .def("manual_matching", [](const slam::Session& session) -> nb::object {
-                    const auto snapshot = session.snapshot();
-                    const auto manual = snapshot->manual_matching;
-                    if (!manual)
-                        return nb::none();
-                    nb::dict result;
-                    result["waiting"] = manual->waiting;
-                    result["busy"] = manual->busy;
-                    result["revision"] = manual->revision;
-                    nb::list clips;
-                    for (const auto& clip : manual->clips) {
-                        nb::dict item;
-                        item["label"] = clip.label;
-                        item["duration"] = clip.duration;
-                        item["rotation"] = clip.display_rotation;
-                        nb::list keyframes;
-                        for (const auto& keyframe : clip.keyframes)
-                            keyframes.append(nb::make_tuple(keyframe.time, core::path_to_utf8(keyframe.image)));
-                        item["keyframes"] = std::move(keyframes);
-                        clips.append(std::move(item));
-                    }
-                    result["clips"] = std::move(clips);
-                    nb::list results;
-                    for (const auto& entry : manual->results) {
-                        nb::dict item;
-                        item["id"] = entry.connection.id;
-                        item["status"] = std::string(slam::manualStatusName(entry.status));
-                        item["matches"] = entry.matches;
-                        item["inliers"] = entry.inliers;
-                        item["median_px"] = entry.median_px;
-                        item["scale_uncertainty"] = entry.scale_uncertainty;
-                        item["rotation_uncertainty_deg"] = entry.rotation_uncertainty_deg;
-                        item["levelled"] = entry.levelled;
-                        item["tilt_deg"] = entry.tilt_deg;
-                        item["clip_a"] = entry.connection.clip_a;
-                        item["a_start"] = entry.connection.a_start;
-                        item["a_end"] = entry.connection.a_end;
-                        item["clip_b"] = entry.connection.clip_b;
-                        item["b_start"] = entry.connection.b_start;
-                        item["b_end"] = entry.connection.b_end;
-                        results.append(std::move(item));
-                    }
-                    result["results"] = std::move(results);
-                    return result; }, "Clips and tested connections while manual clip matching is active, else None")
-            .def("request_manual_matching", [](slam::Session& session, const std::vector<nb::dict>& connections, const bool finish) {
-                    slam::ManualRequest request;
-                    request.finish = finish;
-                    for (const auto& item : connections) {
-                        slam::ManualConnection connection;
-                        connection.id = nb::cast<uint32_t>(item["id"]);
-                        connection.clip_a = nb::cast<uint32_t>(item["clip_a"]);
-                        connection.a_start = nb::cast<double>(item["a_start"]);
-                        connection.a_end = nb::cast<double>(item["a_end"]);
-                        connection.clip_b = nb::cast<uint32_t>(item["clip_b"]);
-                        connection.b_start = nb::cast<double>(item["b_start"]);
-                        connection.b_end = nb::cast<double>(item["b_end"]);
-                        request.connections.push_back(connection);
-                    }
-                    session.requestManualMatching(std::move(request)); }, nb::arg("connections"), nb::arg("finish") = false, "Test clip connections, or with finish=True join the clips with them and continue")
+                nb::arg("house") = false)
+            .def("add_house_room", [](slam::Session& session, const std::string& video, const uint32_t from_video, const double from_time) { session.addHouseRoom({core::utf8_to_path(video), from_video, from_time}); }, nb::arg("video"), nb::arg("from_video"), nb::arg("from_time"), "Continue a waiting house session with a video that starts from_time seconds into video from_video.")
+            .def("finish_house", &slam::Session::finishHouse, "End a waiting house session and finish its map.")
             .def("gravity_alignment", [](const slam::Session& session) {
                 const auto snapshot = session.snapshot();
                 const auto& g = snapshot->gravity_alignment;
@@ -917,7 +861,25 @@ namespace lfs::python {
                         arcs_list.append(nb::make_tuple(t_from, t_to));
                     result["loop_arcs"] = std::move(arcs_list);
                     result["running"] = s->running;
-                    result["manual_matching_waiting"] = s->manual_matching && s->manual_matching->waiting;
+                    if (s->house) {
+                        nb::dict house;
+                        house["waiting"] = s->house->waiting;
+                        house["round"] = s->house->round;
+                        house["error"] = s->house->error;
+                        nb::list videos;
+                        for (const auto& video : s->house->videos) {
+                            nb::dict item;
+                            item["path"] = core::path_to_utf8(video.path);
+                            item["rotation"] = video.display_rotation;
+                            nb::list keyframes;
+                            for (const auto& keyframe : video.keyframes)
+                                keyframes.append(nb::make_tuple(keyframe.time, core::path_to_utf8(keyframe.image)));
+                            item["keyframes"] = std::move(keyframes);
+                            videos.append(std::move(item));
+                        }
+                        house["videos"] = std::move(videos);
+                        result["house"] = std::move(house);
+                    }
                     result["paused"] = s->paused;
                     result["phase"] = std::string(slam::slamPhaseName(s->phase));
                     result["startup_progress"] = s->startup_progress;

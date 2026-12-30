@@ -391,8 +391,6 @@ class CaptureController(PeopleMaskingMixin, SlamHandoffMixin):
         self.snap: dict[str, Any] = {}
         self.slam_fps: float = 30.0
         self.slam_no_dense: bool = False
-        self.slam_manual_matching: bool = False
-        self._manual_matching_waiting = False
         self.slam_ignore_sky: bool = True
         self.camera_color_mode: str = "default"
         self.slam_phase = "ready"
@@ -2993,21 +2991,6 @@ class CaptureController(PeopleMaskingMixin, SlamHandoffMixin):
             return
         self.slam_no_dense = not self.slam_no_dense
         self.touch(timeline=False)
-
-    def can_match_clips_by_hand(self) -> bool:
-        return (self.source_kind == "video" and len(getattr(self, "video_paths", []) or []) > 1
-                and not (getattr(self, "calibration_info", None) or {}).get("cameras"))
-
-    def toggle_slam_manual_matching(self) -> None:
-        if self.slam_phase not in ("ready", "stopped"):
-            return
-        self.slam_manual_matching = not self.slam_manual_matching
-        self.touch(timeline=False)
-
-    def open_manual_matching(self) -> None:
-        if self.session is not None:
-            from ..slam_matching_panel import open_for
-            open_for(self.session)
 
     def toggle_slam_ignore_sky(self) -> None:
         if self.slam_phase not in ("ready", "stopped"):

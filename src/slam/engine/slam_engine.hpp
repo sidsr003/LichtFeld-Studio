@@ -247,6 +247,11 @@ namespace lfs::slam::engine {
         // calibration for the new clip (returning its camera index in CameraModel).
         uint8_t beginNewClip(uint32_t clip_id, const Calibration* mono_calibration = nullptr);
 
+        // Says where the clip just begun starts: `local_time` seconds into `clip_id`, a clip
+        // already in the map. Its first pose is then sought only among the keyframes around that
+        // moment, instead of anywhere in the map.
+        void setClipAnchor(uint32_t clip_id, double local_time);
+
         struct HighResKeyframeRequest {
             uint32_t kf_id = 0;
             uint32_t clip_id = 0;
@@ -598,6 +603,7 @@ namespace lfs::slam::engine {
         uint32_t current_clip_id_ = 0;
         bool clip_started_empty_map_ = true;
         bool clip_reloc_active_ = false;
+        std::optional<std::pair<uint32_t, double>> clip_anchor_;
         bool probation_from_clip_reloc_ = false;
         double last_kf_time_ = -1.0;
         size_t frames_since_kf_ = 0;

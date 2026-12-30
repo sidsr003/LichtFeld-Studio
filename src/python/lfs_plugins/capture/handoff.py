@@ -13,7 +13,7 @@ import time
 from concurrent.futures import CancelledError
 from itertools import count
 from tempfile import mkdtemp
-from threading import Event, Lock, Thread
+from threading import Event, Lock
 from _lfs_path_io import Path, TemporaryDirectory
 from typing import Any
 
@@ -21,7 +21,6 @@ import lichtfeld as lf
 
 from . import preferences as capture_prefs
 from .camera_director import _capture_dataset_location, _request_overlay_sync, _work_root, resolve_fit_metric
-from .. import selective_refinement_spares as spare_frames
 
 SLAM_STEPS = (
     ("Tracking", ("initializing", "tracking")),
@@ -255,13 +254,6 @@ class SlamHandoffMixin:
                 self.error = lf.ui.tr("capture.err_slam_empty_range")
                 self.touch()
                 return
-        manual_matching = bool(getattr(self, "slam_manual_matching", False)) and self.can_match_clips_by_hand()
-        if manual_matching and (
-            self._excluded_clips or self.excluded or self.range_in > 0.0 or self.range_out < self.duration
-        ):
-            self.error = lf.ui.tr("capture.err_manual_matching_trimmed")
-            self.touch()
-            return
         work_directory = self.slam_work_directory()
         try:
             if work_directory:
@@ -326,10 +318,6 @@ class SlamHandoffMixin:
                 start_kwargs["auto_order_clips"] = False
             if start_time is not None:
                 start_kwargs["start_time"] = start_time
-            if manual_matching:
-                start_kwargs["manual_submap_matching"] = True
-                start_kwargs["auto_order_clips"] = False  # keep the clip numbers Capture shows
-        self._manual_matching_waiting = False
         self._stop_timeline_transport()
         self.sam.close()
         self.error = ""
@@ -685,10 +673,6 @@ class SlamHandoffMixin:
             ref_l = state.pop("preview_ref", None)
             ref_r = state.pop("preview_ref_right", None)
             self.snap = state
-            waiting = bool(state.get("manual_matching_waiting"))
-            if waiting and not self._manual_matching_waiting:
-                self.open_manual_matching()
-            self._manual_matching_waiting = waiting
         phase_str = str(self.snap.get("phase", "")).lower()
         terminal = (
             state is not None
@@ -1519,20 +1503,13 @@ class SlamHandoffMixin:
         report = _handoff_progress_reporter(cancel, progress_state)
 
         if export_only:
-            def export_with_spare_frames():
-                destination = self._export_colmap_dataset(
-                    session, target, frame_sel, binary=binary, undistort=undistort, cancel=cancel,
-                    allow_work_root=allow_work_root, exact_path=exact_path, overwrite=overwrite,
-                    progress=report, extra_sources=extra_sources, output_transform=output_transform,
-                )
-                spare_frames.save_spare_frames(
-                    session, destination, undistort=undistort, output_transform=output_transform)
-                return destination
-
-            future = self.pool.submit(export_with_spare_frames)
+            future = self.pool.submit(
+                self._export_colmap_dataset, session, target, frame_sel,
+                binary=binary, undistort=undistort, cancel=cancel,
+                allow_work_root=allow_work_root, exact_path=exact_path, overwrite=overwrite,
+                progress=report, extra_sources=extra_sources, output_transform=output_transform,
+            )
         else:
-            self._spare_options = {"undistort": undistort, "output_transform": output_transform}
-
             def prepare_training_export():
                 def write(staging):
                     kwargs = {"progress": report} if report is not None else {}
@@ -1674,7 +1651,6 @@ class SlamHandoffMixin:
         progress_state = [None]
         cancel = _HandoffCancel()
         output_transform = self._dataset_output_transform()
-        self._spare_options = {"undistort": False, "output_transform": output_transform}
         transform_kwargs = {"output_transform": output_transform} if output_transform is not None else {}
         report = _handoff_progress_reporter(cancel, progress_state)
 
@@ -2216,14 +2192,7 @@ class SlamHandoffMixin:
                     snap[key] = None
         # The bound method keeps this session alive even if a new capture starts.
         self._handoff_release_future = None
-        session = getattr(self, "session", None)
-        release_sess = getattr(session, "release_finished_resources", None)
-        spare_options, self._spare_options = getattr(self, "_spare_options", None), None
-        dataset = getattr(self, "exported_dataset_dir", "")
-        # A dataset written to the default folder is not listed as exported. An in-memory
-        # handoff leaves no dataset on disk, so there is nowhere to put spare frames.
-        if not dataset and not (getattr(self, "handoff_counts", None) or {}).get("in_memory"):
-            dataset = getattr(self, "dataset_dir", "")
+        release_sess = getattr(getattr(self, "session", None), "release_finished_resources", None)
         if callable(release_sess):
             def release_session():
                 try:
@@ -2235,17 +2204,7 @@ class SlamHandoffMixin:
                 except Exception:
                     pass
 
-            if (spare_frames.ENABLED and spare_options is not None and dataset
-                    and callable(getattr(session, "export_colmap", None))):
-                def save_then_release():
-                    spare_frames.save_spare_frames(session, dataset, **spare_options)
-                    release_session()
-
-                # Releasing discards the camera poses, so save first. This takes a while, so it
-                # must not hold up the view settling, which waits on _handoff_release_future.
-                Thread(target=save_then_release, name="capture-spare-frames", daemon=True).start()
-            else:
-                self._handoff_release_future = self._schedule_handoff_cleanup(release_session)
+            self._handoff_release_future = self._schedule_handoff_cleanup(release_session)
 
     @staticmethod
     def loaded_bounds():

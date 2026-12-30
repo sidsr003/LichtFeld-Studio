@@ -55,8 +55,6 @@ add_library(lfs_slam STATIC
     depth.cpp
     depth_sparse_check.cpp
     gpu_service.cpp
-    manual_merge.cpp
-    manual_session.cpp
     sky_mask_tracker.cpp
     submap_merge.cpp
     tensor_sift.cpp)

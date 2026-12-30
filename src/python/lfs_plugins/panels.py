@@ -75,11 +75,6 @@ PANEL_SPECS = {
         "Image Preview", "FLOATING", 98, "rmlui/image_preview.rml", "FILL",
         (900, 600), update_policy="dirty",
     ),
-    "slam_matching": _PanelSpec(
-        "lfs_plugins.slam_matching_panel", "SlamMatchingPanel", "lfs.slam_matching",
-        "slam_matching.title", "FLOATING", 6, "rmlui/slam_matching.rml", "FILL", (1080, 760),
-        update_policy="interval", update_interval_ms=200,
-    ),
     "histogram": _PanelSpec(
         "lfs_plugins.histogram_panel", "HistogramPanel", "lfs.histogram", "Histogram",
         "BOTTOM_DOCK", 97, "rmlui/histogram_panel.rml", "FILL", (1000, 300),
@@ -94,6 +89,11 @@ PANEL_SPECS = {
         "lfs_plugins.capture.rail_panel", "CaptureRailPanel", "lfs.capture_rail",
         "capture.panel_title", "MAIN_PANEL_TAB", 25, "rmlui/capture_rail.rml", "FILL",
         (360, 0), options=(),
+    ),
+    "capture_home": _PanelSpec(
+        "lfs_plugins.capture_home_panel", "CaptureHomePanel", "lfs.capture_home",
+        "capture_home.title", "MAIN_PANEL_TAB", 26, "rmlui/capture_home.rml", "FILL",
+        (360, 0), options=(), update_policy="interval", update_interval_ms=200,
     ),
     "capture_timeline": _PanelSpec(
         "lfs_plugins.capture.timeline_panel", "CaptureTimelinePanel", "lfs.capture_timeline",
@@ -284,11 +284,6 @@ def _build_builtin_panel_steps(lf):
         lf.register_class(TrainingPanel)
         lf.register_class(ExternalTrainingPanel)
 
-    def selective_refinement_panel():
-        from .selective_refinement_panel import SelectiveRefinementPanel
-
-        lf.register_class(SelectiveRefinementPanel)
-
     def import_panels():
         _register_lazy_panel(lf, "new_project")
         _register_lazy_panel(lf, "resume_checkpoint")
@@ -367,9 +362,6 @@ def _build_builtin_panel_steps(lf):
     def histogram_panel():
         _register_lazy_panel(lf, "histogram")
 
-    def slam_matching_panel():
-        _register_lazy_panel(lf, "slam_matching")
-
     def slam_panel():
         _register_lazy_panel(lf, "slam")
 
@@ -380,6 +372,7 @@ def _build_builtin_panel_steps(lf):
         lf.register_class(CaptureTimelinePanel)
         lf.register_class(CaptureHudOverlay)
         _register_lazy_panel(lf, "capture_preview")
+        _register_lazy_panel(lf, "capture_home")
         lf.ui.set_panel_enabled("lfs.capture_timeline", False)
         get_controller().ensure_hooks()
 
@@ -415,7 +408,6 @@ def _build_builtin_panel_steps(lf):
     return [
         ("rendering_panel", rendering_panel),
         ("training_panel", training_panel),
-        ("selective_refinement_panel", selective_refinement_panel),
         ("import_panels", import_panels),
         ("operators", operators),
         ("sequencer_ops", sequencer_ops),
@@ -429,7 +421,6 @@ def _build_builtin_panel_steps(lf):
         ("startup_recent_panel", startup_recent_panel),
         ("image_preview_panel", image_preview_panel),
         ("histogram_panel", histogram_panel),
-        ("slam_matching_panel", slam_matching_panel),
         ("slam_panel", slam_panel),
         ("capture", capture),
         ("scripts_panel", scripts_panel),
