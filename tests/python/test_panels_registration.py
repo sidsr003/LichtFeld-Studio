@@ -425,6 +425,15 @@ def test_project_manager_auto_open_does_not_wait_for_startup_overlay(panels_modu
     assert ("lfs.asset_manager", True) in state.enabled
 
 
+def test_capture_home_tab_starts_visible(panels_module):
+    module, state = panels_module
+
+    assert module.register_builtin_panels() is True
+
+    assert "CaptureHomePanel" in {cls.__name__ for cls in state.registered_classes}
+    assert ("lfs.capture_home", False) not in state.enabled
+
+
 def test_lazy_panel_metadata_matches_real_classes(panels_module):
     """The proxy registration contract must equal every implementation class."""
     module, state = panels_module

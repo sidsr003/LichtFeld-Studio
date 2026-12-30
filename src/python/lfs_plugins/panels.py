@@ -372,7 +372,9 @@ def _build_builtin_panel_steps(lf):
         lf.register_class(CaptureTimelinePanel)
         lf.register_class(CaptureHudOverlay)
         _register_lazy_panel(lf, "capture_preview")
-        _register_lazy_panel(lf, "capture_home")
+        from .capture_home_panel import CaptureHomePanel
+
+        lf.register_class(CaptureHomePanel)
         lf.ui.set_panel_enabled("lfs.capture_timeline", False)
         get_controller().ensure_hooks()
 
