@@ -287,6 +287,11 @@ class CaptureRailPanel(Panel):
         b("slam_no_dense", lambda: bool(getattr(st(), "slam_no_dense", False)))
         b("slam_no_dense_label", lambda: _tr("capture.slam_fast_sparse", "Fast sparse mode"))
         b("slam_no_dense_hint", lambda: _tr("capture.slam_fast_sparse_hint", "Skip dense depth reconstruction during SLAM for faster tracking"))
+        b("show_slam_manual_matching", lambda: st().slam_phase in ("ready", "stopped") and st().can_match_clips_by_hand())
+        b("slam_manual_matching", lambda: bool(getattr(st(), "slam_manual_matching", False)))
+        b("slam_manual_matching_label", lambda: lf.ui.tr("capture.slam_manual_matching"))
+        b("slam_manual_matching_hint", lambda: lf.ui.tr("capture.slam_manual_matching_hint"))
+        b("show_open_manual_matching", lambda: bool(st().snap.get("manual_matching_waiting")))
         b("show_slam_ignore_sky", lambda: st().slam_phase in ("ready", "stopped") and st().source_kind not in ("lidar_rig_mcap", "tersus_mcap"))
         b("slam_ignore_sky", lambda: bool(getattr(st(), "slam_ignore_sky", True)))
         b("slam_ignore_sky_label", lambda: _tr("capture.slam_ignore_sky", "Ignore sky during tracking"))
@@ -497,6 +502,8 @@ class CaptureRailPanel(Panel):
             "toggle_fs_spatial": lambda: st().toggle_frame_sel_spatial(),
             "toggle_fs_overlap_only": lambda: st().toggle_frame_sel_overlap_only(),
             "toggle_slam_no_dense": lambda: st().toggle_slam_no_dense(),
+            "toggle_slam_manual_matching": lambda: st().toggle_slam_manual_matching(),
+            "open_manual_matching": lambda: st().open_manual_matching(),
             "toggle_slam_ignore_sky": lambda: st().toggle_slam_ignore_sky(),
             "toggle_step5_cameras": lambda: st().toggle_step5_cameras(),
             "cycle_camera_color_mode": lambda: st().cycle_camera_color_mode(),

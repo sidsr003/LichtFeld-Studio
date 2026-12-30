@@ -240,6 +240,7 @@
         <span class="cs-pill pill-neutral cs-follow-pill" data-if="slam_started &amp;&amp; show_followed_submap">{{followed_submap_text}}</span>
         <div id="cs-submap-workers" class="cs-submap-workers" data-if="slam_started &amp;&amp; show_submap_workers"></div>
         <span class="cs-slam-msg" data-if="slam_started &amp;&amp; slam_msg != ''">{{slam_msg}}</span>
+        <button type="button" class="btn btn--primary cs-full" data-if="show_open_manual_matching" data-event-click="open_manual_matching">@tr:capture.slam_open_matching</button>
         <span class="cs-missing-clips" data-if="missing_clips != ''" data-attr-title="missing_clip_paths">{{missing_clips}}</span>
         <span class="cs-warn-banner-text" data-if="slam_started &amp;&amp; merge_ba_budget_warning != ''">{{merge_ba_budget_warning}}</span>
         <span class="cs-readout" data-if="show_slam_init_hint">@tr:capture.slam_sharp_init_hint</span>
@@ -247,6 +248,7 @@
         <span class="cs-readout" data-if="show_mask_audit">{{mask_audit_text}}</span>
         <span class="cs-readout" data-if="show_sky_audit">{{sky_audit_text}}</span>
         <div class="cs-chips" data-if="show_slam_no_dense || show_slam_ignore_sky">
+          <span id="cs-slam-manual-matching" class="cs-chip" data-if="show_slam_manual_matching" data-class-is-on="slam_manual_matching" data-event-click="toggle_slam_manual_matching" data-attr-title="slam_manual_matching_hint">{{slam_manual_matching_label}}</span>
           <span id="cs-slam-no-dense" class="cs-chip" data-if="show_slam_no_dense" data-class-is-on="slam_no_dense" data-event-click="toggle_slam_no_dense" data-attr-title="slam_no_dense_hint">{{slam_no_dense_label}}</span>
           <span id="cs-slam-ignore-sky" class="cs-chip" data-if="show_slam_ignore_sky" data-class-is-on="slam_ignore_sky" data-event-click="toggle_slam_ignore_sky" data-attr-title="slam_ignore_sky_hint">{{slam_ignore_sky_label}}</span>
         </div>

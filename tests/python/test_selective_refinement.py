@@ -202,6 +202,27 @@ def test_only_the_region_changes_and_frames_that_see_it_are_added(app, dataset):
     assert np.abs(new["red"].astype(int) - GREY[0]).max() < 10  # The red junk is gone.
 
 
+def test_spare_frames_between_the_datasets_own_on_one_walk_are_added(app, tmp_path):
+    # Spare frames come from the same video, so they lie a few degrees from the dataset's frames.
+    def walk(step):
+        return {f"frame_{round((x + 2) * 1000):06}.jpg": _look_at(np.array([x, 0.0, 0.5]), (x * 0.6, 0.2, 3))
+                for x in np.arange(-1.5, 1.5001, step)}
+
+    original, spare = walk(0.2), walk(0.05)
+    _write_model(app, tmp_path / "room", original, _wall_points())
+    _write_model(app, tmp_path / "room" / "refinement_frames", spare, _wall_points()[:10], 500)
+
+    with pytest.raises(app.refine.NothingRefined):
+        app.refine.refine(tmp_path / "room", [{**BOX, "transform": [[1, 0, 0, 0], [0, 1, 0, -40],
+                                                                    [0, 0, 1, 0], [0, 0, 0, 1]]}],
+                          lambda _images: {})
+    _, reports = app.refine.refine(tmp_path / "room", [BOX], lambda images: {
+        name: np.zeros((480, 640)) for name in images})
+
+    assert reports[0]["frames"] > 5
+    assert reports[0]["seen_dataset"] and reports[0]["seen_spare"]
+
+
 def test_old_points_are_kept_when_depth_cannot_be_lined_up(app, dataset):
     rng = np.random.default_rng(0)
     output, reports = app.refine.refine(
@@ -213,8 +234,9 @@ def test_old_points_are_kept_when_depth_cannot_be_lined_up(app, dataset):
 
 def test_nothing_is_written_without_usable_spare_frames(app, dataset):
     far = {**BOX, "transform": [[1, 0, 0, 0], [0, 1, 0, -40], [0, 0, 1, 0], [0, 0, 0, 1]]}
-    with pytest.raises(app.refine.NothingRefined):
+    with pytest.raises(app.refine.NothingRefined) as nothing:
         app.refine.refine(dataset, [far], lambda _images: pytest.fail("depth is not needed"))
+    assert nothing.value.reports[0]["status"] == "unseen"
 
     spares = dataset / "refinement_frames" / "sparse" / "0"
     images = app.colmap.read_images(spares)

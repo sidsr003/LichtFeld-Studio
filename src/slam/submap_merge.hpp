@@ -19,6 +19,7 @@
 #include <map>
 #include <memory>
 #include <optional>
+#include <slam/manual_matching.hpp>
 #include <slam/session.hpp>
 #include <stop_token>
 #include <string>
@@ -129,6 +130,28 @@ namespace lfs::slam {
         std::unique_ptr<engine::SlamMap> map;
     };
 
+    // One overlap between two submaps found by manual matching: a keyframe of each and the features
+    // that are the same physical points, as (observation in a, observation in b).
+    struct ManualSeam {
+        size_t submap_a = 0;
+        uint32_t keyframe_a = 0;
+        size_t submap_b = 0;
+        uint32_t keyframe_b = 0;
+        std::vector<std::pair<int, int>> observations;
+    };
+
+    // Where manual matching put each submap, in the coordinates of the first one in `order`.
+    struct ManualPlan {
+        std::vector<std::optional<engine::Sim3>> world_from_submap;
+        std::vector<uint32_t> order;
+        std::vector<ManualSeam> seams;
+        bool auto_rest = true; // try automatic matching for submaps without a placement
+
+        [[nodiscard]] bool places(const size_t submap) const {
+            return submap < world_from_submap.size() && world_from_submap[submap].has_value();
+        }
+    };
+
     struct SubmapMergeOptions {
         bool fix_scale = false; // true for metric rigs (SE(3)), false for monocular Sim(3)
         float min_place_score = 0.14f;
@@ -138,6 +161,7 @@ namespace lfs::slam {
         double fuse_radius_px = 8.0;
         bool run_global_ba = true;
         double global_ba_budget_seconds = 10.0;
+        std::shared_ptr<const ManualPlan> manual; // set when the user matched the clips by hand
     };
 
     struct SubmapMergeReport {
@@ -289,6 +313,9 @@ namespace lfs::slam {
                            uint64_t preview_seq)>
             on_live_preview;
         std::function<void(const SubmapMergeReport& report)> on_merge_report;
+        // Set both to let the user connect the clips by hand before they are merged.
+        std::shared_ptr<ManualMatchingMailbox> manual_mailbox;
+        std::function<void(const ManualMatchingState& state)> on_manual_state;
     };
 
     // Estimates the retained memory footprint (bytes) of a cached parallel preview snapshot.

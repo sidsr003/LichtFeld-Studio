@@ -1,0 +1,41 @@
+#content-wrap { min-height: 0; }
+#content { display: flex; flex-direction: column; flex: 1; min-height: 0; }
+#sm-root { display: flex; flex-direction: column; flex: 1; }
+p { display: block; margin-bottom: 6dp; word-break: break-word; }
+.sm-help { flex: 0 0 auto; }
+
+.sm-top { display: flex; flex: 0 0 auto; height: 300dp; }
+.sm-graph { position: relative; flex: 0 0 300dp; width: 300dp; height: 300dp; }
+.sm-node {
+    position: absolute; width: 44dp; height: 44dp; line-height: 44dp; text-align: center;
+    border-radius: 22dp; border: 2dp #8a8f98; background-color: #2b2f36; color: #e8eaed; cursor: pointer;
+}
+.sm-node--linked { border-color: #3fb950; }
+.sm-node--a { background-color: #1f6feb; }
+.sm-node--b { background-color: #bf6a02; }
+.sm-edge { position: absolute; height: 3dp; transform-origin: 0% 50%; background-color: #8a8f98; }
+.sm-edge--matched { background-color: #3fb950; }
+.sm-edge--weak { background-color: #d29922; }
+.sm-edge--failed { background-color: #f85149; }
+
+.sm-list { display: flex; flex-direction: column; flex: 1 1 0; min-width: 0; margin-left: 12dp; }
+.sm-rows { flex: 1 1 0; overflow: hidden auto; }
+.sm-result { display: flex; align-items: center; padding: 4dp 6dp; margin-bottom: 4dp; border-left: 4dp #8a8f98; }
+.sm-result--matched { border-left-color: #3fb950; }
+.sm-result--weak { border-left-color: #d29922; }
+.sm-result--failed { border-left-color: #f85149; }
+.sm-result__text { display: flex; flex-direction: column; flex: 1 1 0; min-width: 0; }
+.sm-result__detail { color: #9aa0a6; word-break: break-word; }
+
+.sm-strip { display: flex; flex: 1 0 auto; overflow: auto hidden; margin-bottom: 6dp; }
+.sm-frame { display: flex; flex-direction: column; flex: 0 0 auto; width: 120dp; margin-right: 4dp; border: 2dp transparent; cursor: pointer; }
+.sm-frame--selected { border-color: #1f6feb; background-color: #1f6feb40; }
+/* Square, so that a rotated portrait frame stays inside its cell. */
+.sm-frame__image { width: 120dp; height: 120dp; background-color: #00000060; }
+.sm-frame__time { text-align: center; }
+
+.sm-actions { display: flex; flex: 0 0 auto; align-items: center; }
+.sm-actions button { margin-right: 8dp; }
+.sm-status { flex: 1 1 0; margin-right: 8dp; }
+.sm-toggle { margin-left: auto; margin-right: 10dp; padding: 4dp 8dp; border: 1dp #8a8f98; cursor: pointer; }
+.sm-toggle.is-on { border-color: #3fb950; background-color: #3fb95030; }

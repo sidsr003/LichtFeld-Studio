@@ -329,6 +329,7 @@ namespace lfs::slam {
         std::atomic<uint64_t> follow_change_seq{0};
         std::mutex follow_handler_mutex;
         std::function<void(int)> completed_follow_handler;
+        std::shared_ptr<ManualMatchingMailbox> manual_mailbox;
         std::shared_ptr<const Snapshot> latest = std::make_shared<Snapshot>();
         std::shared_ptr<const Snapshot> depth_result;
         std::shared_ptr<const std::vector<CameraSample>> published_depth_cameras;
@@ -3562,6 +3563,10 @@ namespace lfs::slam {
                         remaining -= samples;
                     }
                 }
+                if (options.manual_submap_matching && chunks.empty()) {
+                    LOG_WARN("Manual clip matching needs two or more untrimmed clips processed offline; "
+                             "continuing without it");
+                }
                 if (!chunks.empty() && !stop.stop_requested()) {
                     parallel_submap_entered = true;
                     state.duration = total_duration;
@@ -3714,6 +3719,21 @@ namespace lfs::slam {
                         state.submap_merge_summary.empty_clip_names = rep.empty_chunk_labels;
                         state.submap_merge_summary.failed_clip_names = rep.failed_chunk_labels;
                     };
+                    if (options.manual_submap_matching) {
+                        live_cb.manual_mailbox = manual_mailbox;
+                        live_cb.on_manual_state = [&](const ManualMatchingState& manual) {
+                            std::function<void()> notify;
+                            {
+                                std::lock_guard lock(parallel_state_mutex);
+                                state.manual_matching = std::make_shared<const ManualMatchingState>(manual);
+                                state.state = manual.waiting ? "Matching" : "Tracking";
+                                state.message = manual.waiting ? "Waiting for your clip connections" : "Merging clips";
+                                notify = publishNoNotify(state);
+                            }
+                            if (notify)
+                                notify();
+                        };
+                    }
 
                     const auto par = runParallelSubmapTracking(
                         chunks, options, requested_parallel_workers, stop,
@@ -4882,6 +4902,7 @@ namespace lfs::slam {
             impl_->on_update = options.on_update;
             impl_->last_options = options;
             impl_->last_options.capture_source.reset();
+            impl_->manual_mailbox = std::make_shared<ManualMatchingMailbox>();
         }
         {
             std::lock_guard cache_lock(impl_->sharpness_cache_mutex);
@@ -4921,6 +4942,17 @@ namespace lfs::slam {
         }
         if (start_notify)
             start_notify();
+    }
+    void Session::requestManualMatching(ManualRequest request) {
+        std::shared_ptr<ManualMatchingMailbox> mailbox;
+        {
+            std::lock_guard lock(impl_->mutex);
+            const auto& manual = impl_->latest->manual_matching;
+            if (!manual || !manual->waiting)
+                throw std::runtime_error("SLAM is not waiting for clip connections");
+            mailbox = impl_->manual_mailbox;
+        }
+        mailbox->post(std::move(request));
     }
     void Session::pause(bool paused) {
         std::function<void()> on_update;

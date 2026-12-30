@@ -12,6 +12,7 @@
 #include "gpmf_metadata.hpp"
 #include "gpu_service.hpp"
 #include "image_sequence.hpp"
+#include "manual_session.hpp"
 #include "preview.hpp"
 #include "recording_calibration.hpp"
 #include "sift_matcher.hpp"
@@ -2715,6 +2716,20 @@ namespace lfs::slam {
                     kf_to_submap[kid] = UINT32_MAX;
                 }
             }
+            // Hand-placed submaps join first, one at a time in the plan's order, so that each one has a
+            // neighbour already in the map to fuse its duplicate landmarks with.
+            const ManualPlan* manual = options.manual.get();
+            std::vector<std::unordered_map<uint32_t, uint32_t>> merged_keyframe_ids(submaps.size());
+            const auto next_hand_placed = [&]() -> size_t {
+                if (manual) {
+                    for (const uint32_t i : manual->order) {
+                        if (i < submaps.size() && !merged_flags[i] && !empty_flags[i] && submaps[i].map)
+                            return i;
+                    }
+                }
+                return SIZE_MAX;
+            };
+
             // Merge in greedy passes so submaps that connect indirectly through another submap also align.
             // If strict PlaceDB retrieval stalls with submaps still unmerged (for example cross-FOV
             // fisheye vs rectilinear seams with depressed global BoW cosine), run a relaxed retrieval
@@ -2739,11 +2754,46 @@ namespace lfs::slam {
                         return target_map.numKeyframes() == 0;
                     }();
 
+                    const bool hand_placed = manual && manual->places(si);
+                    const size_t next_manual = next_hand_placed();
+                    if (hand_placed) {
+                        if (si != next_manual)
+                            continue;
+                    } else if (manual && (next_manual != SIZE_MAX || !manual->auto_rest)) {
+                        continue;
+                    }
+
                     SeamAlignment best_seam;
                     std::vector<SeamAlignment> all_seams;
                     bool gps_seeded = false;
                     engine::Sim3 S_gps_ts;
-                    if (!target_empty) {
+                    if (hand_placed && !target_empty) {
+                        best_seam.valid = true;
+                        best_seam.S_target_from_sub = *manual->world_from_submap[si];
+                        for (const ManualSeam& seam : manual->seams) {
+                            const bool is_a = seam.submap_a == si;
+                            if (!is_a && seam.submap_b != si)
+                                continue;
+                            const size_t other = is_a ? seam.submap_b : seam.submap_a;
+                            const auto found = merged_keyframe_ids[other].find(is_a ? seam.keyframe_b : seam.keyframe_a);
+                            if (found == merged_keyframe_ids[other].end())
+                                continue;
+                            SeamAlignment matched;
+                            matched.valid = true;
+                            matched.target_kf_id = found->second;
+                            matched.sub_kf_id = is_a ? seam.keyframe_a : seam.keyframe_b;
+                            matched.S_target_from_sub = best_seam.S_target_from_sub;
+                            for (const auto& [obs_a, obs_b] : seam.observations)
+                                matched.matched_obs.emplace_back(is_a ? obs_a : obs_b, is_a ? obs_b : obs_a);
+                            matched.inliers = matched.matched_obs.size();
+                            if (matched.inliers > best_seam.inliers) {
+                                best_seam.inliers = matched.inliers;
+                                best_seam.target_kf_id = matched.target_kf_id;
+                                best_seam.sub_kf_id = matched.sub_kf_id;
+                            }
+                            all_seams.push_back(std::move(matched));
+                        }
+                    } else if (!target_empty) {
                         // Check whether both target_map and sub_map have verified GPS fits in the same
                         // shared ENU frame: this gives a hard geometric sanity gate against false
                         // visual seams (e.g. near-planar ground homography flips) and a clean fallback
@@ -3316,6 +3366,7 @@ namespace lfs::slam {
                             target_map.updateCovisibility(kid);
                         target_map.advanceWarpEpoch();
                         target_map.bumpGeometryVersion();
+                        merged_keyframe_ids[si] = kf_id_remap;
                     }
 
                     if (release_merged_submaps)
@@ -3360,7 +3411,7 @@ namespace lfs::slam {
             // disconnected submaps into coherent secondary clusters and refining auto-estimated
             // intrinsics on both sides unlocks cluster-to-cluster pooled multi-pair alignment.
             if (allow_cluster_rescue && !disconnected_indices.empty() && report.submaps_merged > 0 &&
-                !stop.stop_requested()) {
+                !(manual && !manual->auto_rest) && !stop.stop_requested()) {
                 const bool target_has_auto = hasUnrefinedAutoMonoCamera(target_camera);
                 if (disconnected_indices.size() >= 2 || (options.run_global_ba && target_has_auto)) {
                     const double pre_ba_budget = std::min(2.5, 0.15 * options.global_ba_budget_seconds);
@@ -3409,6 +3460,7 @@ namespace lfs::slam {
                         cluster.map = std::make_unique<engine::SlamMap>();
 
                         SubmapMergeOptions c_opts = options;
+                        c_opts.manual = nullptr; // its indices refer to the full list of submaps
                         c_opts.run_global_ba = options.run_global_ba && pre_ba_budget > 0.25 && pool.size() >= 2 &&
                                                hasUnrefinedAutoMonoCamera(cluster.camera);
                         c_opts.global_ba_budget_seconds = pre_ba_budget;
@@ -3442,6 +3494,7 @@ namespace lfs::slam {
 
                     if (!secondary_clusters.empty() && !stop.stop_requested()) {
                         SubmapMergeOptions bridge_opts = options;
+                        bridge_opts.manual = nullptr;
                         bridge_opts.run_global_ba = false;
                         std::vector<uint8_t> bridged_flags;
                         const auto bridge_rep = mergeSubmapsImpl(
@@ -5093,7 +5146,21 @@ namespace lfs::slam {
             mopts.run_global_ba = options.final_sparse_ba_budget_seconds > 0.0;
             mopts.global_ba_budget_seconds =
                 options.final_sparse_ba_budget_seconds > 0.0 ? options.final_sparse_ba_budget_seconds : 10.0;
-            out.merge_report = mergeSubmaps(*out.merged_map, out.merged_camera, submaps, mopts, stop);
+            if (live && live->manual_mailbox && live->on_manual_state) {
+                std::vector<std::string> labels;
+                for (const auto& chunk : chunks)
+                    labels.push_back(chunk.clip_label);
+                const auto thumbnail_directory =
+                    std::filesystem::temp_directory_path() /
+                    ("lfs-manual-match-" + core::generate_uuid_v4().to_string());
+                mopts.manual = runManualMatching(
+                    submaps, describeClips(submaps, labels, worker_img_paths, worker_thumbs, thumbnail_directory),
+                    *live->manual_mailbox, live->on_manual_state, stop);
+                std::error_code ec;
+                core::native_fs::remove_all(thumbnail_directory, ec);
+            }
+            if (!stop.stop_requested())
+                out.merge_report = mergeSubmaps(*out.merged_map, out.merged_camera, submaps, mopts, stop);
         }
         populate_chunk_accounting(out.merge_report);
 

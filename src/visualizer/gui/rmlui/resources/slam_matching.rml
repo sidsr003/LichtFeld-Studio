@@ -1,0 +1,53 @@
+<rml>
+<head>
+  <link type="text/template" href="floating_window.rml"/>
+  <link type="text/rcss" href="slam_matching.rcss"/>
+</head>
+<body template="floating-window" data-model="slam_matching">
+  <div id="sm-root">
+    <p class="sm-help">@tr:slam_matching.help</p>
+    <div class="sm-top">
+      <div class="sm-graph">
+        <div data-for="edge : edges" data-attr-class="edge.cls" data-attr-style="edge.style"></div>
+        <div data-for="node : nodes" data-attr-class="node.cls" data-attr-style="node.style" data-attr-title="node.tip" data-event-click="pick_node(node.index)">{{node.label}}</div>
+      </div>
+      <div class="sm-list">
+        <span class="section-label">@tr:slam_matching.connections</span>
+        <p class="text-disabled">{{summary}}</p>
+        <div class="sm-rows">
+          <div data-for="connection : connections" data-attr-class="connection.cls">
+            <div class="sm-result__text">
+              <span>{{connection.text}}</span>
+              <span class="sm-result__detail">{{connection.detail}}</span>
+            </div>
+            <button class="btn btn--secondary" data-event-click="remove(connection.id)">@tr:slam_matching.remove</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <span class="section-label">{{title_a}}</span>
+    <div class="sm-strip">
+      <div data-for="frame : frames_a" data-attr-class="frame.cls" data-event-click="pick_a(frame.index)">
+        <div class="sm-frame__image" data-attr-style="frame.style"></div>
+        <span class="sm-frame__time">{{frame.time}}</span>
+      </div>
+    </div>
+    <span class="section-label">{{title_b}}</span>
+    <div class="sm-strip">
+      <div data-for="frame : frames_b" data-attr-class="frame.cls" data-event-click="pick_b(frame.index)">
+        <div class="sm-frame__image" data-attr-style="frame.style"></div>
+        <span class="sm-frame__time">{{frame.time}}</span>
+      </div>
+    </div>
+
+    <div class="sm-actions">
+      <button class="btn btn--primary" data-attrif-disabled="!can_add" data-event-click="add">@tr:slam_matching.add</button>
+      <span class="sm-status" data-if="has_status">{{status}}</span>
+      <span class="sm-toggle" data-class-is-on="auto_rest" data-event-click="toggle_auto_rest">@tr:slam_matching.auto_rest</span>
+      <button class="btn btn--secondary" data-attrif-disabled="!waiting" data-event-click="skip">@tr:slam_matching.skip</button>
+      <button class="btn btn--primary" data-attrif-disabled="!can_merge" data-event-click="merge">@tr:slam_matching.merge</button>
+    </div>
+  </div>
+</body>
+</rml>

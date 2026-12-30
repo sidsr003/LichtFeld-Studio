@@ -27,6 +27,15 @@ Pass any of the following capture sources to the **Capture** panel in the GUI or
 | **N-Camera Rigid Rigs** | Multiple synchronized videos + rig JSON | Pass a multi-camera calibration JSON via `--slam-calibration` to track arbitrary rigid N-camera arrays (`PINHOLE`, `OPENCV`, or `OPENCV_FISHEYE`) with coupled rig bundle adjustment. |
 | **VI-MCAP & LiDAR-Inertial** | `.mcap`, Tersus MVP-S1 capture folder, `.pcd` | Streams IMU (`gyro`/`accel`), LiDAR scans, and stereo fisheye images through an IESKF + voxel surfel map + global 6-DOF GNC loop-closure pipeline with optional LiDAR-anchored visual refinement and colorized metric point clouds. |
 
+## Matching clips by hand
+
+Separate clips are tracked into their own maps and then merged. If some clips are reported as unmerged although they show the same place (typically a doorway), turn on **Match clips by hand** in the Capture panel before starting SLAM. It is offered for two or more videos, processed untrimmed.
+
+1. When tracking finishes, the **Match clips** window opens with one node per clip.
+2. Click two clips. In each strip, click the first and last frame that show the same place, then **Add connection**. Both ranges should view the place from a similar direction.
+3. Each connection is tested at once: green is good, amber is usable but poorly constrained, red does not hold.
+4. **Merge clips**. Clips in the largest linked group are placed from your connections; the others are matched automatically unless **Also match other clips automatically** is off.
+
 ## Multi-Camera Rig Calibration JSON
 
 For N-camera rigid rigs (or custom single-camera intrinsics), pass `--slam-calibration <file.json>`. LichtFeld Studio matches each sensor entry by `"name"` (against video filename or stem) or falls back to clip order. Supported `projection_model` values are `PINHOLE`, `OPENCV`, and `OPENCV_FISHEYE`, and extrinsics can be specified via `R_sr` + `t_sr`, `T_sensor_from_rig`, `T_rig_from_sensor`, or `sensor_origin_in_rig`.

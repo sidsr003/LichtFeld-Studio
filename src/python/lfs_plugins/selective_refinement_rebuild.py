@@ -227,6 +227,7 @@ class Rebuilder:
             try:
                 output, reports = refinement.refine(dataset, regions, estimate_depth, self._progress, name)
             except refinement.NothingRefined as failure:
+                lf.log.info(f"Selective refinement: nothing to add. {failure.reports}")
                 self.reports = failure.reports
                 self.message = ("selective_refinement.nothing_refined", {})
             except refinement.SpareFramesMissing:

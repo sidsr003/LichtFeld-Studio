@@ -178,20 +178,27 @@ def _visibility(view, samples, occluders):
     return float(visible * (0.2 + 0.8 * size))
 
 
-def _pick_varied(scored, centre, limit, taken=()):
-    """Best views first, skipping ones that look from nearly the same place as a chosen or taken view."""
+def _pick_varied(scored, centre, limit, existing=()):
+    """Best views first, spread around ``centre`` and not repeating an ``existing`` view."""
     def from_centre(view):
         offset = view.centre - centre
         distance = max(float(np.linalg.norm(offset)), 1e-9)
         return offset / distance, distance
 
-    chosen, seen_from = [], [from_centre(view) for view in taken]
+    def differ(first, second, degrees, range_change):
+        return (np.dot(first[0], second[0]) < np.cos(np.radians(degrees))
+                or abs(np.log(first[1] / second[1])) > range_change)
+
+    chosen, seen_from = [], []
+    present = [from_centre(view) for view in existing]
     for _, view in sorted(scored, key=lambda item: (-item[0], item[1].name)):
-        direction, distance = from_centre(view)
-        if all(np.dot(direction, other) < np.cos(np.radians(5)) or abs(np.log(distance / length)) > 0.2
-               for other, length in seen_from):
+        spot = from_centre(view)
+        # The video's other frames lie on the same path as the dataset's, so against those only a
+        # near-duplicate is pointless. Among themselves, new picks are spread more widely.
+        if (all(differ(spot, other, 5, 0.2) for other in seen_from)
+                and all(differ(spot, other, 0.5, 0.01) for other in present)):
             chosen.append(view)
-            seen_from.append((direction, distance))
+            seen_from.append(spot)
             if len(chosen) == limit:
                 break
     return chosen
@@ -488,26 +495,26 @@ def refine(dataset, regions, estimate_depth, progress=lambda _stage, _count: Non
     outside = rng.permutation(np.flatnonzero(~in_any))
     occluders, anchors = positions[outside[:60_000]], outside[:400_000]
 
-    selections = []
+    selections, seen = [], []
     for region in regions:
         inside = positions[_inside(positions, region)]
         samples = np.concatenate([_box_samples(region), inside[rng.permutation(len(inside))[:1000]]])
         axes, offset, centre, _ = _box(region)
         centre = centre @ axes.T + offset
-        picks = []
-        taken = []
-        for pool, limit in ((views, MAX_OLD_FRAMES), (spares, MAX_NEW_FRAMES)):
-            scored = [(_visibility(view, samples, occluders), view)
-                      for name_, view in pool.items() if pool is views or name_ not in views]
-            scored = [item for item in scored if item[0] > 0]
-            picks.append(_pick_varied(scored, centre, limit, taken))
-            # A spare frame must add something to what the dataset already sees of the region.
-            taken = [view for _, view in scored]
-        old, new = picks
-        selections.append((new, old))
 
-    reports = [{"number": region["number"], "status": "no_frames", "frames": len(new), "removed": 0, "added": 0}
-               for region, (new, _) in zip(regions, selections)]
+        def seeing(pool):
+            scored = [(_visibility(view, samples, occluders), view) for view in pool]
+            return [item for item in scored if item[0] > 0]
+
+        old = seeing(views.values())
+        spare = seeing([view for name, view in spares.items() if name not in views])
+        new = _pick_varied(spare, centre, MAX_NEW_FRAMES, [view for _, view in old])
+        selections.append((new, _pick_varied(old, centre, MAX_OLD_FRAMES)))
+        seen.append((len(old), len(spare)))
+
+    reports = [{"number": region["number"], "status": "no_frames" if old or spare else "unseen",
+                "seen_dataset": old, "seen_spare": spare, "frames": len(new), "removed": 0, "added": 0}
+               for region, (new, _), (old, spare) in zip(regions, selections, seen)]
     added = sorted({view.name for new, _ in selections for view in new})
     if not added:
         raise NothingRefined(reports)

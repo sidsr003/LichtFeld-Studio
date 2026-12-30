@@ -75,6 +75,11 @@ PANEL_SPECS = {
         "Image Preview", "FLOATING", 98, "rmlui/image_preview.rml", "FILL",
         (900, 600), update_policy="dirty",
     ),
+    "slam_matching": _PanelSpec(
+        "lfs_plugins.slam_matching_panel", "SlamMatchingPanel", "lfs.slam_matching",
+        "slam_matching.title", "FLOATING", 6, "rmlui/slam_matching.rml", "FILL", (1080, 760),
+        update_policy="interval", update_interval_ms=200,
+    ),
     "histogram": _PanelSpec(
         "lfs_plugins.histogram_panel", "HistogramPanel", "lfs.histogram", "Histogram",
         "BOTTOM_DOCK", 97, "rmlui/histogram_panel.rml", "FILL", (1000, 300),
@@ -362,6 +367,9 @@ def _build_builtin_panel_steps(lf):
     def histogram_panel():
         _register_lazy_panel(lf, "histogram")
 
+    def slam_matching_panel():
+        _register_lazy_panel(lf, "slam_matching")
+
     def slam_panel():
         _register_lazy_panel(lf, "slam")
 
@@ -421,6 +429,7 @@ def _build_builtin_panel_steps(lf):
         ("startup_recent_panel", startup_recent_panel),
         ("image_preview_panel", image_preview_panel),
         ("histogram_panel", histogram_panel),
+        ("slam_matching_panel", slam_matching_panel),
         ("slam_panel", slam_panel),
         ("capture", capture),
         ("scripts_panel", scripts_panel),
