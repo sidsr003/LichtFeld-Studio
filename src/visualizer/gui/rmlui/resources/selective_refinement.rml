@@ -4,7 +4,7 @@
   <link type="text/rcss" href="selective_refinement.rcss"/>
 </head>
 <body template="docked-panel" data-model="selective_refinement">
-  <span class="section-label">@tr:selective_refinement.rebuild_title</span>
+  <span class="section-label">@tr:selective_refinement.refine_title</span>
   <p>@tr:selective_refinement.regions_help</p>
   <button class="btn btn--secondary btn--full" data-attrif-disabled="busy" data-event-click="add_region">@tr:selective_refinement.add_region</button>
   <div class="sr-region" data-for="region : regions">
@@ -13,21 +13,11 @@
   </div>
   <span class="section-label">@tr:selective_refinement.dataset</span>
   <p data-if="has_dataset">{{dataset}}</p>
-  <p class="text-disabled" data-if="!has_dataset">@tr:selective_refinement.no_dataset</p>
+  <p class="text-disabled">{{spare_status}}</p>
   <button class="btn btn--secondary btn--full" data-attrif-disabled="busy" data-event-click="choose_dataset">@tr:selective_refinement.choose_dataset</button>
-  <button class="btn btn--primary btn--full" data-attrif-disabled="!can_rebuild" data-event-click="rebuild">@tr:selective_refinement.rebuild</button>
-  <p data-if="has_rebuild_status">{{rebuild_status}}</p>
+  <button class="btn btn--primary btn--full" data-attrif-disabled="!can_refine" data-event-click="refine">@tr:selective_refinement.refine</button>
+  <p data-if="has_refine_status">{{refine_status}}</p>
   <p data-for="report : reports">{{report.text}}</p>
-  <button class="btn btn--secondary btn--full" data-if="has_output" data-event-click="copy_command">@tr:selective_refinement.copy_command</button>
-
-  <div class="separator"/>
-  <span class="section-label">@tr:selective_refinement.snapshots_title</span>
-  <p>@tr:selective_refinement.description</p>
-  <span class="section-label">@tr:selective_refinement.output_folder</span>
-  <p data-if="has_folder">{{folder}}</p>
-  <p class="text-disabled" data-if="!has_folder">@tr:selective_refinement.no_folder</p>
-  <button class="btn btn--secondary btn--full" data-attrif-disabled="recording" data-event-click="choose_folder">@tr:selective_refinement.choose_folder</button>
-  <button class="btn btn--primary btn--full" data-attrif-disabled="!can_record" data-event-click="toggle_record">{{record_label}}</button>
-  <p data-if="has_status" data-class-status-error="has_error">{{status}}</p>
+  <button class="btn btn--secondary btn--full" data-if="has_output" data-event-click="load_output">@tr:selective_refinement.load_refined</button>
 </body>
 </rml>

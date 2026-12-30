@@ -61,6 +61,8 @@ def capture_modules(monkeypatch, tmp_path):
         hud_mod = importlib.import_module(f"{package.__name__}.capture.hud_overlay")
         rail_mod = importlib.import_module(f"{package.__name__}.capture.rail_panel")
         tl_mod = importlib.import_module(f"{package.__name__}.capture.timeline_panel")
+        # Spare frames add a second export; these tests are about the dataset export alone.
+        monkeypatch.setattr(sys.modules[f"{package.__name__}.selective_refinement_spares"], "ENABLED", False)
         yield SimpleNamespace(
             lf=fake_lf,
             controller=ctrl_mod,
@@ -1500,6 +1502,32 @@ def test_picker_handoff_cancellation_discards_cleanly_without_error_state(captur
     assert ctrl._handoff_session is None
     assert not target.exists()
     apply_dataset.assert_not_called()
+
+
+def test_export_dataset_also_saves_spare_frames_for_refinement(capture_modules, monkeypatch, tmp_path):
+    module = capture_modules.controller
+    handoff = sys.modules[module.__name__.replace(".controller", ".handoff")]
+    monkeypatch.setattr(handoff.spare_frames, "ENABLED", True)
+    monkeypatch.setattr(handoff.spare_frames, "lf",
+                        SimpleNamespace(log=SimpleNamespace(info=lambda _: None, warn=lambda _: None)))
+    ctrl = module.CaptureController()
+    ctrl.slam_phase = "done"
+    ctrl.handoff_phase = "ready"
+    ctrl.capture_path = str(tmp_path / "walk.mp4")
+    monkeypatch.setattr(ctrl, "frame_selection_dict", lambda: None)
+    monkeypatch.setattr(module.lf.ui, "open_folder_dialog", lambda: str(tmp_path), raising=False)
+    ctrl.session = SimpleNamespace(
+        _validate_dataset_destination=Mock(),
+        export_colmap=lambda path, *_args, **_kwargs: (Path(path) / "images").mkdir(parents=True),
+    )
+    try:
+        ctrl.export_dataset()
+        ctrl.export_future.result(timeout=5)
+        ctrl._poll_handoff()
+    finally:
+        ctrl.pool.shutdown(wait=True)
+
+    assert (Path(ctrl.exported_dataset_dir) / "refinement_frames" / "images").is_dir()
 
 
 def test_export_dataset_overwrite_replaces_existing_destination(capture_modules, monkeypatch, tmp_path):

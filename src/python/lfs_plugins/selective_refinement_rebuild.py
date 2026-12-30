@@ -1,10 +1,11 @@
 # SPDX-FileCopyrightText: 2026 LichtFeld Studio Authors
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Collects crop boxes as regions and runs the point cloud rebuild on a worker thread."""
+"""Collects crop boxes as regions and runs the refinement on a worker thread."""
 
-import shlex
+import os
+import subprocess
+import tempfile
 import threading
-from datetime import datetime
 from pathlib import Path
 
 import lichtfeld as lf
@@ -60,10 +61,42 @@ def training_dataset():
     return ""
 
 
-class Rebuilder:
-    """State of the region list and of the latest rebuild.
+def _application():
+    try:
+        return os.readlink("/proc/self/exe")
+    except OSError:
+        return "LichtFeld-Studio"
 
-    Changed only from the UI thread, except for the result fields, which the worker sets once.
+
+def estimate_depth(images):
+    """Depth for ``{name: path}`` from LichtFeld's own DA3 preprocessing, run as a separate process."""
+    from . import selective_refinement_colmap as colmap
+
+    with tempfile.TemporaryDirectory(prefix="lfs-refine-") as folder:
+        root = Path(folder)
+        for name, path in images.items():
+            colmap.link_or_copy(path, root / "images" / name)
+        # Uncompressed PNGs are much quicker to read back.
+        result = subprocess.run(
+            [_application(), "preprocess", str(root), "--mode", "depth", "--png-compression", "0"],
+            capture_output=True, text=True, errors="replace")
+        if result.returncode != 0:
+            tail = "\n".join((result.stdout + result.stderr).strip().splitlines()[-15:])
+            raise RuntimeError(f"depth estimation failed:\n{tail}")
+        depths = {}
+        for name in images:
+            path = (root / "depth" / name).with_suffix(".png")
+            if path.is_file():
+                depths[name] = colmap.read_depth_png(path)
+        if not depths:
+            raise RuntimeError("depth estimation produced no depth maps")
+        return depths
+
+
+class Rebuilder:
+    """State of the region list and of the latest refinement.
+
+    Changed only from the UI thread, except for the result fields, which the worker sets.
     """
 
     def __init__(self):
@@ -78,6 +111,10 @@ class Rebuilder:
     @property
     def busy(self):
         return self._worker is not None and self._worker.is_alive()
+
+    @property
+    def has_spare_frames(self):
+        return bool(self.dataset) and (Path(self.dataset) / "refinement_frames" / "images").is_dir()
 
     def add_region(self):
         try:
@@ -105,15 +142,22 @@ class Rebuilder:
         self.message = ("", {})
 
     def start(self):
-        if self.busy or not self.regions or not self.dataset:
+        if self.busy or not self.regions or not self.has_spare_frames:
             return
         self.output = None
         self.reports = []
-        self.message = ("selective_refinement.rebuilding", {})
+        self._progress("selecting", 0)
         regions = [dict(region) for region in self.regions]
         self._worker = threading.Thread(target=self._run, args=(self.dataset, regions),
-                                        name="selective-refinement-rebuild", daemon=True)
+                                        name="selective-refinement", daemon=True)
         self._worker.start()
+
+    def _progress(self, stage, count):
+        keys = {"selecting": "selective_refinement.selecting", "estimating": "selective_refinement.estimating",
+                "writing": "selective_refinement.writing"}
+        self.message = (keys[stage], {"count": count})
+        # An idle viewer draws no frames, so the panel would not notice.
+        lf.ui.request_redraw()
 
     def _run(self, dataset, regions):
         try:
@@ -121,35 +165,35 @@ class Rebuilder:
             from lichtfeld_sessions import ensure_numpy
 
             ensure_numpy(lf)
-            from . import selective_refinement_cloud as cloud
+            from . import selective_refinement_refine as refinement
 
             try:
-                output, reports = cloud.rebuild(dataset, regions)
-            except cloud.NothingRebuilt as failure:
+                output, reports = refinement.refine(dataset, regions, estimate_depth, self._progress)
+            except refinement.NothingRefined as failure:
                 self.reports = failure.reports
-                self.message = ("selective_refinement.nothing_rebuilt", {})
+                self.message = ("selective_refinement.nothing_refined", {})
+            except refinement.SpareFramesMissing:
+                self.message = ("selective_refinement.spares_missing", {})
+            except refinement.SpareFramesMismatch as error:
+                lf.log.error(f"Selective refinement: {error}")
+                self.message = ("selective_refinement.spares_mismatch", {})
             else:
                 self.reports = reports
                 self.output = output
-                self.message = ("selective_refinement.rebuilt", {"path": output})
+                self.message = ("selective_refinement.refined", {"path": output})
         except Exception as error:
-            lf.log.error(f"Selective refinement rebuild failed: {error}")
-            self.message = ("selective_refinement.rebuild_failed", {"error": error})
+            lf.log.error(f"Selective refinement failed: {error}")
+            self.message = ("selective_refinement.refine_failed", {"error": error})
         finally:
-            # An idle viewer draws no frames, so the panel would not notice.
             lf.ui.request_redraw()
 
     def wait(self, timeout=None):
         if self._worker is not None:
             self._worker.join(timeout)
 
-    def retrain_command(self):
-        """The command that trains the whole scene again from the rebuilt cloud."""
-        if self.output is None:
-            return ""
-        result = Path(self.output).parent / datetime.now().strftime("retrained_%Y%m%d_%H%M%S")
-        return shlex.join(["./build/LichtFeld-Studio", "--headless", "-d", self.dataset, "-o", str(result),
-                           "--init", str(self.output), "--export", "ply"])
+    def load_output(self):
+        if self.output is not None and not self.busy:
+            lf.load_file(str(self.output), is_dataset=True)
 
 
 REBUILDER = Rebuilder()
