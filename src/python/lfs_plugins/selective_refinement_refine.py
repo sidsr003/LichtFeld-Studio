@@ -12,6 +12,7 @@ coordinates as the dataset. Needs only NumPy; depth estimation is passed in.
 
 import json
 import shutil
+import uuid
 from pathlib import Path
 
 import numpy as np
@@ -28,7 +29,7 @@ NEAR = 0.05
 MAX_PIXELS_PER_FRAME = 120_000
 _SIDECARS = ("images", "masks", "camera_masks", "depth", "normals", SPARE_FOLDER)
 _MODEL_FILES = {f"{name}{suffix}" for name in ("cameras", "images", "points3D")
-                for suffix in (".bin", ".txt", ".ply")} | {"rolling-shutter.json"}
+                for suffix in (".bin", ".txt", ".ply")} | {"rolling-shutter.json", "refinement.json"}
 
 
 class SpareFramesMissing(Exception):
@@ -177,17 +178,20 @@ def _visibility(view, samples, occluders):
     return float(visible * (0.2 + 0.8 * size))
 
 
-def _pick_varied(scored, centre, limit):
-    """Best views first, skipping ones that look from nearly the same place as a chosen view."""
-    chosen, seen_from = [], []
-    for _, view in sorted(scored, key=lambda item: (-item[0], item[1].name)):
+def _pick_varied(scored, centre, limit, taken=()):
+    """Best views first, skipping ones that look from nearly the same place as a chosen or taken view."""
+    def from_centre(view):
         offset = view.centre - centre
-        distance = np.linalg.norm(offset)
-        direction = offset / max(distance, 1e-9)
+        distance = max(float(np.linalg.norm(offset)), 1e-9)
+        return offset / distance, distance
+
+    chosen, seen_from = [], [from_centre(view) for view in taken]
+    for _, view in sorted(scored, key=lambda item: (-item[0], item[1].name)):
+        direction, distance = from_centre(view)
         if all(np.dot(direction, other) < np.cos(np.radians(5)) or abs(np.log(distance / length)) > 0.2
                for other, length in seen_from):
             chosen.append(view)
-            seen_from.append((direction, max(distance, 1e-9)))
+            seen_from.append((direction, distance))
             if len(chosen) == limit:
                 break
     return chosen
@@ -387,16 +391,6 @@ def _check_same_coordinates(views, spares):
             raise SpareFramesMismatch(f"{name} has a different pose among the spare frames")
 
 
-def _unused_folder(dataset):
-    dataset = Path(dataset).resolve()
-    base = dataset.name if dataset.name.endswith("_refined") else f"{dataset.name}_refined"
-    folder, number = dataset.parent / base, 1
-    while folder.exists():
-        number += 1
-        folder = dataset.parent / f"{base}_{number}"
-    return folder
-
-
 def _same_camera(first, second):
     return first[:3] == second[:3] and np.allclose(first[3], second[3], rtol=1e-6)
 
@@ -425,15 +419,16 @@ def _merge_rolling_shutter(sparse, spare_sparse, images, added, spare_images):
     return merged
 
 
-def _write_dataset(dataset, output, sparse, cameras, images, points, added, spare_sparse, spare_images):
+def _write_dataset(dataset, output, sparse, cameras, images, points, added, spare_sparse, spare_images,
+                   record):
     dataset, spare = Path(dataset), Path(dataset) / SPARE_FOLDER
-    partial = output.with_name(output.name + ".partial")
-    shutil.rmtree(partial, ignore_errors=True)
+    partial = output.with_name(f"{output.name}.{uuid.uuid4().hex}.partial")
     try:
         for folder in _SIDECARS:
             for source in (dataset / folder).rglob("*"):
                 if source.is_file():
                     colmap.link_or_copy(source, partial / source.relative_to(dataset))
+        # Files written below must not be links: writing through one would change the input.
         for source in dataset.iterdir():
             if source.is_file() and source.name not in _MODEL_FILES:
                 colmap.link_or_copy(source, partial / source.name)
@@ -458,20 +453,25 @@ def _write_dataset(dataset, output, sparse, cameras, images, points, added, spar
         shutter = _merge_rolling_shutter(sparse, spare_sparse, images, added, spare_images)
         if shutter is not None:
             (model / "rolling-shutter.json").write_text(json.dumps(shutter, indent=2), encoding="utf-8")
+        (partial / "refinement.json").write_text(json.dumps(record, indent=2), encoding="utf-8")
         partial.rename(output)
     finally:
         shutil.rmtree(partial, ignore_errors=True)
 
 
-def refine(dataset, regions, estimate_depth, progress=lambda _stage, _count: None):
+def refine(dataset, regions, estimate_depth, progress=lambda _stage, _count: None, name=None):
     """Write a refined copy of ``dataset`` and return ``(folder, reports)``.
 
-    ``estimate_depth`` takes ``{name: image path}`` and returns ``{name: depth array}``; depth may
-    be on any linear scale, with 0 where unknown. The original dataset is not changed.
+    The copy goes beside the dataset in a new folder called ``name``; an existing folder is never
+    overwritten. ``estimate_depth`` takes ``{name: image path}`` and returns ``{name: depth array}``;
+    depth may be on any linear scale, with 0 where unknown. The original dataset is not changed.
     """
     dataset = Path(dataset).resolve()
     if not (dataset / SPARE_FOLDER / "images").is_dir():
         raise SpareFramesMissing(str(dataset / SPARE_FOLDER))
+    output = dataset.parent / (name or f"{dataset.name}_refined")
+    if output.exists():
+        raise FileExistsError(f"{output} already exists")
     progress("selecting", 0)
     sparse, cameras, images, views = _load_views(dataset)
     spare_sparse, spare_cameras, spare_images, spares = _load_views(dataset / SPARE_FOLDER)
@@ -495,11 +495,16 @@ def refine(dataset, regions, estimate_depth, progress=lambda _stage, _count: Non
         axes, offset, centre, _ = _box(region)
         centre = centre @ axes.T + offset
         picks = []
-        for pool, limit in ((spares, MAX_NEW_FRAMES), (views, MAX_OLD_FRAMES)):
+        taken = []
+        for pool, limit in ((views, MAX_OLD_FRAMES), (spares, MAX_NEW_FRAMES)):
             scored = [(_visibility(view, samples, occluders), view)
-                      for name, view in pool.items() if pool is views or name not in views]
-            picks.append(_pick_varied([item for item in scored if item[0] > 0], centre, limit))
-        selections.append(picks)
+                      for name_, view in pool.items() if pool is views or name_ not in views]
+            scored = [item for item in scored if item[0] > 0]
+            picks.append(_pick_varied(scored, centre, limit, taken))
+            # A spare frame must add something to what the dataset already sees of the region.
+            taken = [view for _, view in scored]
+        old, new = picks
+        selections.append((new, old))
 
     reports = [{"number": region["number"], "status": "no_frames", "frames": len(new), "removed": 0, "added": 0}
                for region, (new, _) in zip(regions, selections)]
@@ -545,9 +550,7 @@ def refine(dataset, regions, estimate_depth, progress=lambda _stage, _count: Non
         images[name] = {**image, "id": next_image, "camera_id": camera_id}
         next_image += 1
 
-    output = _unused_folder(dataset)
-    _write_dataset(dataset, output, sparse, cameras, images, points, added, spare_sparse, spare_images)
-    (output / "refinement.json").write_text(
-        json.dumps({"source": str(dataset), "regions": regions, "reports": reports, "added_images": added},
-                   indent=2), encoding="utf-8")
+    record = {"source": str(dataset), "regions": regions, "reports": reports, "added_images": added,
+              "reference_images": sorted(set(needed) - set(added))}
+    _write_dataset(dataset, output, sparse, cameras, images, points, added, spare_sparse, spare_images, record)
     return output, reports

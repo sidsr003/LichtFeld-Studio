@@ -2,7 +2,9 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Collects crop boxes as regions and runs the refinement on a worker thread."""
 
+import json
 import os
+import re
 import subprocess
 import tempfile
 import threading
@@ -61,6 +63,19 @@ def training_dataset():
     return ""
 
 
+def suggested_name(dataset):
+    """A free folder name beside the dataset: room_refined, then room_refined_2 and so on."""
+    if not dataset:
+        return ""
+    folder = Path(dataset).resolve()
+    base = re.sub(r"_refined(_\d+)?$", "", folder.name) + "_refined"
+    name, number = base, 1
+    while (folder.parent / name).exists():
+        number += 1
+        name = f"{base}_{number}"
+    return name
+
+
 def _application():
     try:
         return os.readlink("/proc/self/exe")
@@ -102,8 +117,11 @@ class Rebuilder:
     def __init__(self):
         self.regions = []
         self.dataset = ""
+        self.output_name = ""
         self.output = None
         self.reports = []
+        self.frames = []  # Images used by the latest refinement, the new ones first.
+        self.new_frames = 0
         self.message = ("", {})
         self._next_number = 1
         self._worker = None
@@ -115,6 +133,10 @@ class Rebuilder:
     @property
     def has_spare_frames(self):
         return bool(self.dataset) and (Path(self.dataset) / "refinement_frames" / "images").is_dir()
+
+    @property
+    def can_use_output(self):
+        return self.output is not None and str(self.output) != self.dataset and not self.busy
 
     def add_region(self):
         try:
@@ -128,27 +150,62 @@ class Rebuilder:
         region["number"] = self._next_number
         self._next_number += 1
         self.regions.append(region)
-        self.dataset = self.dataset or training_dataset()
+        if not self.dataset:
+            self._use_dataset(training_dataset())
         self.message = ("", {})
 
     def remove_region(self, number):
         if not self.busy:
             self.regions = [region for region in self.regions if region["number"] != number]
 
-    def set_dataset(self, folder):
+    def _use_dataset(self, folder):
         self.dataset = folder
+        self.output_name = suggested_name(folder)
+
+    def set_dataset(self, folder):
+        self._use_dataset(folder)
         self.output = None
         self.reports = []
+        self.frames = []
         self.message = ("", {})
+
+    def set_output_name(self, name):
+        self.output_name = str(name)
+
+    def use_output(self):
+        """Refine the latest result further. Its report and frames stay on show."""
+        if self.can_use_output:
+            self._use_dataset(str(self.output))
+            self.message = ("selective_refinement.input_changed", {"path": self.dataset})
+
+    def load_output(self):
+        if self.output is not None and not self.busy:
+            lf.load_file(str(self.output), is_dataset=True)
+            self.use_output()
+
+    def view_frames(self):
+        if self.frames:
+            from .image_preview_panel import open_image_preview
+
+            open_image_preview(list(self.frames), [None] * len(self.frames), 0)
 
     def start(self):
         if self.busy or not self.regions or not self.has_spare_frames:
             return
+        name = self.output_name.strip() or suggested_name(self.dataset)
+        if name in (".", "..") or any(character in name for character in "/\\\0"):
+            self.message = ("selective_refinement.bad_name", {})
+            return
+        if (Path(self.dataset).resolve().parent / name).exists():
+            self.message = ("selective_refinement.name_taken", {})
+            return
+        self.output_name = name
         self.output = None
         self.reports = []
+        self.frames = []
         self._progress("selecting", 0)
         regions = [dict(region) for region in self.regions]
-        self._worker = threading.Thread(target=self._run, args=(self.dataset, regions),
+        self._worker = threading.Thread(target=self._run, args=(self.dataset, regions, name),
                                         name="selective-refinement", daemon=True)
         self._worker.start()
 
@@ -159,7 +216,7 @@ class Rebuilder:
         # An idle viewer draws no frames, so the panel would not notice.
         lf.ui.request_redraw()
 
-    def _run(self, dataset, regions):
+    def _run(self, dataset, regions, name):
         try:
             # May download NumPy on first use, which is why this is not done on the UI thread.
             from lichtfeld_sessions import ensure_numpy
@@ -168,7 +225,7 @@ class Rebuilder:
             from . import selective_refinement_refine as refinement
 
             try:
-                output, reports = refinement.refine(dataset, regions, estimate_depth, self._progress)
+                output, reports = refinement.refine(dataset, regions, estimate_depth, self._progress, name)
             except refinement.NothingRefined as failure:
                 self.reports = failure.reports
                 self.message = ("selective_refinement.nothing_refined", {})
@@ -178,7 +235,12 @@ class Rebuilder:
                 lf.log.error(f"Selective refinement: {error}")
                 self.message = ("selective_refinement.spares_mismatch", {})
             else:
+                record = json.loads((output / "refinement.json").read_text(encoding="utf-8"))
+                used = record["added_images"] + record["reference_images"]
+                self.frames = [str(output / "images" / image) for image in used]
+                self.new_frames = len(record["added_images"])
                 self.reports = reports
+                self.output_name = suggested_name(dataset)  # The one just used is taken now.
                 self.output = output
                 self.message = ("selective_refinement.refined", {"path": output})
         except Exception as error:
@@ -190,10 +252,6 @@ class Rebuilder:
     def wait(self, timeout=None):
         if self._worker is not None:
             self._worker.join(timeout)
-
-    def load_output(self):
-        if self.output is not None and not self.busy:
-            lf.load_file(str(self.output), is_dataset=True)
 
 
 REBUILDER = Rebuilder()

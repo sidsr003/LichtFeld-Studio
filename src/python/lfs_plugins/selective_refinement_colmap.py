@@ -248,6 +248,8 @@ def link_or_copy(source, destination):
     """Hard link where the file system allows it, so a refined dataset costs little disk."""
     destination = Path(destination)
     destination.parent.mkdir(parents=True, exist_ok=True)
+    # Never write into an existing file: it may be a link to one in the input dataset.
+    destination.unlink(missing_ok=True)
     try:
         os.link(source, destination)
     except OSError:

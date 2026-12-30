@@ -311,7 +311,10 @@ class _Model:
     """Records what a panel binds, standing in for the RmlUi data model."""
 
     def __init__(self):
-        self.funcs, self.events, self.lists = {}, {}, {}
+        self.funcs, self.events, self.lists, self.setters = {}, {}, {}, {}
+
+    def bind(self, name, getter, setter):
+        self.funcs[name], self.setters[name] = getter, setter
 
     def bind_func(self, name, func):
         self.funcs[name] = func
@@ -342,39 +345,86 @@ def _bound_panel(app):
     return panel, model
 
 
-def test_the_tab_takes_regions_through_to_a_refined_dataset(app, dataset, monkeypatch):
+def test_the_tab_takes_regions_through_two_rounds_of_refinement(app, dataset, monkeypatch):
     monkeypatch.setitem(sys.modules, "lichtfeld_sessions",
                         SimpleNamespace(ensure_numpy=lambda _lf: None))
     monkeypatch.setattr(app.rebuild, "estimate_depth", lambda images: _true_depth(app, images))
+    monkeypatch.setattr(app.refine, "MAX_NEW_FRAMES", 3)
+    shown = []
+    monkeypatch.setitem(sys.modules, "lfs_plugins.image_preview_panel", SimpleNamespace(
+        open_image_preview=lambda paths, masks, start: shown.append(paths)))
     app.dataset = str(dataset)
     _box_node(app, 2)
     panel, model = _bound_panel(app)
+    rebuilder = app.rebuild.REBUILDER
     assert not model.funcs["can_refine"]()
 
     model.press("add_region")
     panel.on_update(None)
     assert model.lists["regions"] == [{"id": "1", "label": "Region 1: 1.00 × 1.00 × 0.80"}]
     assert model.funcs["spare_status"]() == "Spare video frames found."
+    read_name, write_name = model.funcs["output_name"], model.setters["output_name"]
+    assert read_name() == "room_refined"
 
-    model.press("refine")
-    app.rebuild.REBUILDER.wait(60)
-    panel.on_update(None)
-    assert model.funcs["refine_status"]().startswith("New dataset saved: ")
-    assert model.lists["reports"][0]["text"].startswith("Region 1: frames added: ")
+    def refine():
+        model.press("refine")
+        rebuilder.wait(60)
+        panel.on_update(None)
+        return model.funcs["refine_status"]()
+
+    write_name("../elsewhere")
+    assert refine() == "Enter a folder name without slashes."
+    write_name("room")
+    assert refine() == "A folder with that name already exists. Choose another name."
+
+    write_name("  first pass ")
+    assert refine().startswith("New dataset saved: ")
+    first = dataset.parent / "first pass"
+    assert model.lists["reports"][0]["text"].startswith("Region 1: frames added: 3.")
+    record = json.loads((first / "refinement.json").read_text())
+
+    model.press("view_frames")
+    assert shown[-1][:3] == [str(first / "images" / name) for name in record["added_images"]]
+    assert len(shown[-1]) == 3 + len(record["reference_images"]) > 3
+    assert all(Path(path).is_file() for path in shown[-1])
+
+    before = {path: path.read_bytes() for path in first.rglob("*") if path.is_file()}
+    model.press("use_output")
+    assert model.funcs["dataset"]() == str(first)
+    assert read_name() == "first pass_refined"
+    assert model.funcs["has_frames"]() and not model.funcs["can_use_output"]()
+
+    assert refine().startswith("New dataset saved: ")
+    second = dataset.parent / "first pass_refined"
+    again = json.loads((second / "refinement.json").read_text())
+    assert again["source"] == str(first)
+    assert again["added_images"] and not set(again["added_images"]) & set(record["added_images"])
+    assert set(record["added_images"]) <= set(app.colmap.read_images(second / "sparse" / "0"))
+    # A later round must not change the one it started from.
+    assert {path: path.read_bytes() for path in first.rglob("*") if path.is_file()} == before
 
     model.press("load_output")
-    assert app.loaded == [(str(dataset.parent / "room_refined"), {"is_dataset": True})]
+    assert app.loaded == [(str(second), {"is_dataset": True})]
+    assert rebuilder.dataset == str(second)
 
     model.press("remove_region", "1")
     panel.on_update(None)
     assert model.lists["regions"] == []
 
 
+def test_suggested_names_count_up_instead_of_piling_up(app, tmp_path):
+    (tmp_path / "room_refined").mkdir()
+    suggested = app.rebuild.suggested_name
+    assert suggested(tmp_path / "room") == "room_refined_2"
+    assert suggested(tmp_path / "room_refined") == "room_refined_2"
+    assert suggested("") == ""
+
+
 def test_everything_the_layout_refers_to_is_bound(app):
     _, model = _bound_panel(app)
     layout = (RESOURCES / "rmlui" / "resources" / "selective_refinement.rml").read_text(encoding="utf-8")
 
-    values = re.findall(r'data-(?:if|attrif-disabled)="!?(\w+)"', layout)
+    values = re.findall(r'data-(?:if|attrif-disabled|value)="!?(\w+)"', layout)
     values += re.findall(r"\{\{(\w+)\}\}", layout)
     assert set(values) <= set(model.funcs)
     assert set(re.findall(r'data-event-click="(\w+)', layout)) == set(model.events)

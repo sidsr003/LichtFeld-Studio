@@ -15,9 +15,15 @@
   <p data-if="has_dataset">{{dataset}}</p>
   <p class="text-disabled">{{spare_status}}</p>
   <button class="btn btn--secondary btn--full" data-attrif-disabled="busy" data-event-click="choose_dataset">@tr:selective_refinement.choose_dataset</button>
+  <span class="section-label">@tr:selective_refinement.output_name</span>
+  <input class="sr-name" type="text" data-value="output_name" data-attrif-disabled="busy"/>
+  <p class="text-disabled">@tr:selective_refinement.output_hint</p>
   <button class="btn btn--primary btn--full" data-attrif-disabled="!can_refine" data-event-click="refine">@tr:selective_refinement.refine</button>
   <p data-if="has_refine_status">{{refine_status}}</p>
   <p data-for="report : reports">{{report.text}}</p>
+  <p data-if="has_frames">{{frames_note}}</p>
+  <button class="btn btn--secondary btn--full" data-if="has_frames" data-event-click="view_frames">@tr:selective_refinement.view_frames</button>
   <button class="btn btn--secondary btn--full" data-if="has_output" data-event-click="load_output">@tr:selective_refinement.load_refined</button>
+  <button class="btn btn--secondary btn--full" data-if="can_use_output" data-event-click="use_output">@tr:selective_refinement.use_output</button>
 </body>
 </rml>

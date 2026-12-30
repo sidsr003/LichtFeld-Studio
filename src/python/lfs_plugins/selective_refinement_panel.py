@@ -41,11 +41,18 @@ class SelectiveRefinementPanel(Panel):
         model.bind_func("refine_status", self._refine_status)
         model.bind_func("has_refine_status", lambda: bool(self._refine_status()))
         model.bind_func("has_output", lambda: self._rebuilder.output is not None)
+        model.bind("output_name", lambda: self._rebuilder.output_name,
+                   lambda name: self._rebuilder.set_output_name(name))
+        model.bind_func("has_frames", lambda: bool(self._rebuilder.frames))
+        model.bind_func("frames_note", self._frames_note)
+        model.bind_func("can_use_output", lambda: self._rebuilder.can_use_output)
         model.bind_event("add_region", lambda _handle, _event, _args: self._rebuilder.add_region())
         model.bind_event("remove_region", lambda _handle, _event, args: self._remove_region(args))
         model.bind_event("choose_dataset", lambda _handle, _event, _args: self._choose_dataset())
         model.bind_event("refine", lambda _handle, _event, _args: self._rebuilder.start())
+        model.bind_event("view_frames", lambda _handle, _event, _args: self._rebuilder.view_frames())
         model.bind_event("load_output", lambda _handle, _event, _args: self._rebuilder.load_output())
+        model.bind_event("use_output", lambda _handle, _event, _args: self._rebuilder.use_output())
         self._handle = model.get_handle()
 
     def on_mount(self, doc):
@@ -61,7 +68,8 @@ class SelectiveRefinementPanel(Panel):
         regions = self._region_records()
         reports = self._report_records()
         signature = (regions, reports, rebuilder.dataset, rebuilder.busy, self._spare_status(),
-                     self._can_refine(), self._refine_status(), rebuilder.output)
+                     self._can_refine(), self._refine_status(), rebuilder.output, rebuilder.output_name,
+                     bool(rebuilder.frames), rebuilder.can_use_output)
         if signature == self._signature:
             return False
         self._signature = signature
@@ -103,6 +111,13 @@ class SelectiveRefinementPanel(Panel):
     def _refine_status(self):
         key, values = self._rebuilder.message
         return lf.ui.tr(key).format(**values) if key else ""
+
+    def _frames_note(self):
+        rebuilder = self._rebuilder
+        if not rebuilder.frames:
+            return ""
+        return lf.ui.tr("selective_refinement.frames_note").format(
+            added=rebuilder.new_frames, reference=len(rebuilder.frames) - rebuilder.new_frames)
 
     def _remove_region(self, args):
         if args:
