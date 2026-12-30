@@ -130,21 +130,11 @@ namespace lfs::slam {
         std::unique_ptr<engine::SlamMap> map;
     };
 
-    // One overlap between two submaps found by manual matching: a keyframe of each and the features
-    // that are the same physical points, as (observation in a, observation in b).
-    struct ManualSeam {
-        size_t submap_a = 0;
-        uint32_t keyframe_a = 0;
-        size_t submap_b = 0;
-        uint32_t keyframe_b = 0;
-        std::vector<std::pair<int, int>> observations;
-    };
-
-    // Where manual matching put each submap, in the coordinates of the first one in `order`.
+    // Where manual matching put each submap, in the coordinates of the first one in `order`. Each
+    // submap is moved as a whole; nothing in it is fused or adjusted.
     struct ManualPlan {
         std::vector<std::optional<engine::Sim3>> world_from_submap;
         std::vector<uint32_t> order;
-        std::vector<ManualSeam> seams;
 
         [[nodiscard]] bool places(const size_t submap) const {
             return submap < world_from_submap.size() && world_from_submap[submap].has_value();

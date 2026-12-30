@@ -614,35 +614,6 @@ namespace lfs::slam::manual {
         return true;
     }
 
-    std::optional<Eigen::Vector3d> reconcilePoint(const std::span<const Ray> rays, const Eigen::Vector3d& current) {
-        if (rays.size() < 2)
-            return std::nullopt;
-        Eigen::Matrix3d A = Eigen::Matrix3d::Zero();
-        Eigen::Vector3d b = Eigen::Vector3d::Zero();
-        for (const Ray& ray : rays) {
-            const Eigen::Matrix3d across = Eigen::Matrix3d::Identity() - ray.direction * ray.direction.transpose();
-            A += across;
-            b += across * ray.origin;
-        }
-        // Nearly parallel rays leave the distance open.
-        if (Eigen::SelfAdjointEigenSolver<Eigen::Matrix3d>(A).eigenvalues()[0] < 2e-4 * double(rays.size()))
-            return std::nullopt;
-        const Eigen::Vector3d point = A.ldlt().solve(b);
-        const auto error = [&](const Eigen::Vector3d& X) {
-            double sum = 0.0;
-            for (const Ray& ray : rays) {
-                const Eigen::Vector3d to = X - ray.origin;
-                if (to.dot(ray.direction) <= 0.0)
-                    return std::numeric_limits<double>::infinity();
-                sum += std::atan2(to.cross(ray.direction).norm(), to.dot(ray.direction));
-            }
-            return sum;
-        };
-        if (!point.allFinite() || !(error(point) < error(current)))
-            return std::nullopt;
-        return point;
-    }
-
     UpEstimate estimateDown(const std::span<const CameraAxes> cameras,
                             const std::span<const Eigen::Vector3d> points) {
         UpEstimate result;

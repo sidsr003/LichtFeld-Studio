@@ -12,12 +12,10 @@
 
 namespace lfs::slam {
 
-    // A connection together with everything needed to place and fuse the two clips.
+    // A tested connection and the data needed to place the two clips.
     struct SolvedConnection {
         ManualConnectionResult result;
-        manual::Link link;                        // matches are the inliers only
-        std::vector<uint32_t> keyframes_a;        // keyframe id of each link view of clip a
-        std::vector<uint32_t> keyframes_b;
+        manual::Link link; // matches are the inliers only
     };
 
     // Gravity in a submap's coordinates, if it can be told reliably from its cameras and points.

@@ -288,7 +288,7 @@ namespace {
         EXPECT_LT(angleBetween(a_from_b.R * *held.down_b, down), 1e-3);
     }
 
-    TEST(SlamManualMerge, AdmitsFurtherMatchesOnlyWhereTheClipsAgreeAndReconcilesThem) {
+    TEST(SlamManualMerge, AdmitsFurtherMatchesOnlyWhereTheClipsAgree) {
         const Sim3 truth = kWorldA * kWorldB.inverse();
         const Scene scene = makeScene(kWorldA, kWorldB, {});
         const Match& good = scene.matches.front();
@@ -296,15 +296,6 @@ namespace {
         elsewhere.point_b = *good.point_b + Eigen::Vector3d(0.6, 0.0, 0.0);
         EXPECT_TRUE(agrees(truth, scene.views_a[good.view_a], scene.views_b[good.view_b], good, 6.0));
         EXPECT_FALSE(agrees(truth, scene.views_a[good.view_a], scene.views_b[good.view_b], elsewhere, 6.0));
-
-        const Eigen::Vector3d point(0.2, -0.1, 3.0);
-        std::vector<Ray> rays;
-        for (const double x : {-1.0, 0.0, 1.0})
-            rays.push_back({{x, 0.0, 0.0}, (point - Eigen::Vector3d(x, 0.0, 0.0)).normalized()});
-        const auto found = reconcilePoint(rays, point + Eigen::Vector3d(0.05, 0.0, 0.1));
-        ASSERT_TRUE(found.has_value());
-        EXPECT_LT((*found - point).norm(), 1e-9);
-        EXPECT_FALSE(reconcilePoint(std::span(rays).first(1), point).has_value());
     }
 
     TEST(SlamManualMerge, MailboxDeliversRequestsAndReleasesOnStop) {

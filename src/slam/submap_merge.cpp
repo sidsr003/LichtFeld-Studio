@@ -2677,38 +2677,6 @@ namespace lfs::slam {
     }
 
     namespace {
-        // Points seen by more than one clip move to where their rays meet. Cameras do not move.
-        size_t reconcileSharedLandmarks(engine::SlamMap& map) {
-            std::lock_guard lock(map.mutex);
-            size_t moved = 0;
-            std::vector<manual::Ray> rays;
-            for (const auto& [id, landmark] : map.landmarks) {
-                if (!landmark || landmark->erased)
-                    continue;
-                rays.clear();
-                std::optional<uint32_t> first_clip;
-                bool shared = false;
-                for (const auto& [kf_id, index] : landmark->observations) {
-                    const auto kf = map.getKeyframe(kf_id);
-                    if (!kf || kf->erased || index >= kf->observations.size())
-                        continue;
-                    shared |= first_clip && *first_clip != kf->clip_id;
-                    first_clip = kf->clip_id;
-                    const auto& observation = kf->observations[index];
-                    rays.push_back({kf->pose_cw.inverse() * observation.rig_origin,
-                                    kf->pose_cw.R.transpose() * observation.bearing_sensor.normalized()});
-                }
-                if (!shared)
-                    continue;
-                if (const auto point = manual::reconcilePoint(rays, landmark->position)) {
-                    landmark->position = *point;
-                    map.updateLandmarkGeometry(*landmark);
-                    ++moved;
-                }
-            }
-            return moved;
-        }
-
         SubmapMergeReport mergeSubmapsImpl(
             engine::SlamMap& target_map,
             engine::CameraModel& target_camera,
@@ -2748,10 +2716,8 @@ namespace lfs::slam {
                     kf_to_submap[kid] = UINT32_MAX;
                 }
             }
-            // Hand-placed submaps join first, one at a time in the plan's order, so that each one has a
-            // neighbour already in the map to fuse its duplicate landmarks with.
+            // Hand-placed submaps join first, in the plan's order.
             const ManualPlan* manual = options.manual.get();
-            std::vector<std::unordered_map<uint32_t, uint32_t>> merged_keyframe_ids(submaps.size());
             const auto next_hand_placed = [&]() -> size_t {
                 if (manual) {
                     for (const uint32_t i : manual->order) {
@@ -2800,31 +2766,9 @@ namespace lfs::slam {
                     bool gps_seeded = false;
                     engine::Sim3 S_gps_ts;
                     if (hand_placed && !target_empty) {
+                        // Only the transform: nothing is fused with the clips already there.
                         best_seam.valid = true;
                         best_seam.S_target_from_sub = *manual->world_from_submap[si];
-                        for (const ManualSeam& seam : manual->seams) {
-                            const bool is_a = seam.submap_a == si;
-                            if (!is_a && seam.submap_b != si)
-                                continue;
-                            const size_t other = is_a ? seam.submap_b : seam.submap_a;
-                            const auto found = merged_keyframe_ids[other].find(is_a ? seam.keyframe_b : seam.keyframe_a);
-                            if (found == merged_keyframe_ids[other].end())
-                                continue;
-                            SeamAlignment matched;
-                            matched.valid = true;
-                            matched.target_kf_id = found->second;
-                            matched.sub_kf_id = is_a ? seam.keyframe_a : seam.keyframe_b;
-                            matched.S_target_from_sub = best_seam.S_target_from_sub;
-                            for (const auto& [obs_a, obs_b] : seam.observations)
-                                matched.matched_obs.emplace_back(is_a ? obs_a : obs_b, is_a ? obs_b : obs_a);
-                            matched.inliers = matched.matched_obs.size();
-                            if (matched.inliers > best_seam.inliers) {
-                                best_seam.inliers = matched.inliers;
-                                best_seam.target_kf_id = matched.target_kf_id;
-                                best_seam.sub_kf_id = matched.sub_kf_id;
-                            }
-                            all_seams.push_back(std::move(matched));
-                        }
                     } else if (!target_empty) {
                         // Check whether both target_map and sub_map have verified GPS fits in the same
                         // shared ENU frame: this gives a hard geometric sanity gate against false
@@ -3398,7 +3342,6 @@ namespace lfs::slam {
                             target_map.updateCovisibility(kid);
                         target_map.advanceWarpEpoch();
                         target_map.bumpGeometryVersion();
-                        merged_keyframe_ids[si] = kf_id_remap;
                     }
 
                     if (release_merged_submaps)
@@ -3561,12 +3504,6 @@ namespace lfs::slam {
                         report.disconnected_submap_ids.push_back(submaps[si].submap_id);
                     }
                 }
-            }
-
-            // Hand-placed clips stay rigid, so only the points they share are adjusted.
-            if (manual && report.submaps_merged > 1) {
-                const size_t moved = reconcileSharedLandmarks(target_map);
-                LOG_INFO("Manual clip matching: {} shared points reconciled, cameras unchanged", moved);
             }
 
             // 5. Joint multi-pass Global BA and cross-submap covisibility enrichment across the unified map.

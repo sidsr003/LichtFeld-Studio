@@ -12,7 +12,6 @@
 #include <format>
 #include <map>
 #include <slam/display_orientation.hpp>
-#include <tuple>
 
 namespace lfs::slam {
 
@@ -253,14 +252,10 @@ namespace lfs::slam {
         const auto matches = thinned(matchKeyframes(a, b, kfs_a, kfs_b, pairs), kMaxMatches);
 
         std::vector<manual::View> views_a, views_b;
-        for (const auto& kf : kfs_a) {
+        for (const auto& kf : kfs_a)
             views_a.push_back(viewOf(a, *kf));
-            solved.keyframes_a.push_back(kf->id);
-        }
-        for (const auto& kf : kfs_b) {
+        for (const auto& kf : kfs_b)
             views_b.push_back(viewOf(b, *kf));
-            solved.keyframes_b.push_back(kf->id);
-        }
 
         manual::AlignOptions options;
         if (connection.clip_a < down.size() && connection.clip_b < down.size()) {
@@ -301,13 +296,9 @@ namespace lfs::slam {
                                                       const std::span<const std::optional<Eigen::Vector3d>> down,
                                                       const std::stop_token stop) {
         std::vector<manual::Link> links;
-        // Keyframe ids behind the views of each link.
-        std::vector<std::pair<std::vector<uint32_t>, std::vector<uint32_t>>> ids;
         for (const SolvedConnection& connection : solved) {
-            if (!connection.link.matches.empty()) {
+            if (!connection.link.matches.empty())
                 links.push_back(connection.link);
-                ids.emplace_back(connection.keyframes_a, connection.keyframes_b);
-            }
         }
         if (links.empty())
             return nullptr;
@@ -319,7 +310,6 @@ namespace lfs::slam {
         // Match everything that overlaps under the first placement.
         const size_t marked = links.size();
         std::vector<manual::Link> found;
-        std::vector<KeyframeList> found_a, found_b;
         std::vector<uint32_t> placed = placement.order;
         std::sort(placed.begin(), placed.end());
         for (size_t x = 0; x < placed.size(); ++x) {
@@ -347,8 +337,6 @@ namespace lfs::slam {
                 for (const auto& kf : kfs_b)
                     link.views_b.push_back(viewOf(b, *kf));
                 found.push_back(std::move(link));
-                found_a.push_back(kfs_a);
-                found_b.push_back(kfs_b);
             }
         }
 
@@ -368,18 +356,11 @@ namespace lfs::slam {
             if (stop.stop_requested())
                 break;
             links.resize(marked);
-            ids.resize(marked);
             for (size_t f = 0; f < found.size(); ++f) {
                 manual::Link link = found[f];
                 link.matches = thinned(fitting(found[f], gate_px), kMaxMatches);
-                if (link.matches.size() < kMinFoundMatches)
-                    continue;
-                links.push_back(std::move(link));
-                auto& [views_a, views_b] = ids.emplace_back();
-                for (const auto& kf : found_a[f])
-                    views_a.push_back(kf->id);
-                for (const auto& kf : found_b[f])
-                    views_b.push_back(kf->id);
+                if (link.matches.size() >= kMinFoundMatches)
+                    links.push_back(std::move(link));
             }
             size_t added = 0;
             for (size_t l = marked; l < links.size(); ++l)
@@ -391,25 +372,11 @@ namespace lfs::slam {
         auto plan = std::make_shared<ManualPlan>();
         plan->world_from_submap = placement.world_from_clip;
         plan->order = placement.order;
-        std::map<std::tuple<uint32_t, uint32_t, uint32_t, uint32_t>, ManualSeam> seams;
-        for (size_t l = 0; l < links.size(); ++l) {
-            const manual::Link& link = links[l];
-            if (!plan->places(link.clip_a) || !plan->places(link.clip_b))
-                continue;
-            if (l < marked)
+        for (size_t l = 0; l < marked; ++l) {
+            if (plan->places(links[l].clip_a) && plan->places(links[l].clip_b))
                 LOG_INFO("Manual clip matching: clips {} and {} fit to {:.1f}px after placing all clips",
-                         link.clip_a + 1, link.clip_b + 1, placement.link_median_px[l]);
-            // Only points that really coincide become one.
-            for (const manual::Match& m : fitting(link, 6.0)) {
-                const uint32_t kf_a = ids[l].first[m.view_a];
-                const uint32_t kf_b = ids[l].second[m.view_b];
-                auto [it, inserted] = seams.try_emplace({link.clip_a, kf_a, link.clip_b, kf_b},
-                                                        ManualSeam{link.clip_a, kf_a, link.clip_b, kf_b, {}});
-                it->second.observations.emplace_back(int(m.observation_a), int(m.observation_b));
-            }
+                         links[l].clip_a + 1, links[l].clip_b + 1, placement.link_median_px[l]);
         }
-        for (auto& [key, seam] : seams)
-            plan->seams.push_back(std::move(seam));
         return plan;
     }
 

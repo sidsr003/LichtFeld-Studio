@@ -117,12 +117,4 @@ namespace lfs::slam::manual {
     [[nodiscard]] bool agrees(const engine::Sim3& a_from_b, const View& view_a, const View& view_b,
                               const Match& match, double gate_px);
 
-    // The point closest to all the rays that see it, if that fits them better than `current`.
-    struct Ray {
-        Eigen::Vector3d origin;
-        Eigen::Vector3d direction; // unit
-    };
-    [[nodiscard]] std::optional<Eigen::Vector3d> reconcilePoint(std::span<const Ray> rays,
-                                                                const Eigen::Vector3d& current);
-
 } // namespace lfs::slam::manual

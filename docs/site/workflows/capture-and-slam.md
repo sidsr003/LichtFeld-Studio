@@ -36,11 +36,10 @@ Separate clips are tracked into their own maps and then merged. If some clips ar
 3. Each connection is tested at once: green is good, amber is usable but poorly constrained, red does not hold.
 4. **Merge clips**. Only clips in the largest linked group are merged.
 
-Each clip stays exactly as it was tracked and is moved by one rotation, translation and scale. No bundle adjustment bends it afterwards.
+Each clip stays exactly as it was tracked: its map is copied over with one rotation, translation and scale. No bundle adjustment runs afterwards, and points are not fused or moved, so a point seen by two clips appears once from each.
 
 - **Level floors.** Gravity is estimated for every clip from the whole of it: the camera's horizon as it turns, and the walls and floor. Clips are then only allowed to turn about that axis, so a doorway decides heading, position and scale but cannot tilt a room. Turning through a wide range of headings in each clip makes this estimate reliable.
 - **More than the doorway.** After the first placement, everything that two clips both see (for instance into the next room) is matched too, and the placement is solved again.
-- **Shared points.** Points found in several clips become one, positioned where the views from all of them meet.
 
 ## Multi-Camera Rig Calibration JSON
 
