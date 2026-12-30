@@ -11,18 +11,36 @@
 #include <core/native_fs.hpp>
 #include <format>
 #include <map>
+#include <slam/display_orientation.hpp>
 #include <tuple>
 
 namespace lfs::slam {
 
     namespace {
 
-        // Matching is every keyframe of one range against every keyframe of the other.
+        // A connection matches every keyframe of one range against every keyframe of the other.
         constexpr size_t kMaxKeyframesPerRange = 32;
         constexpr size_t kMaxMatches = 6000;
         constexpr double kRangeSlackSeconds = 0.05;
 
-        // Keyframes of a submap whose time within the clip lies in the range, spread over it.
+        // The search for further matches between roughly placed clips.
+        constexpr size_t kMaxKeyframesPerClip = 200;
+        constexpr size_t kMaxProbeKeyframes = 80;
+        constexpr size_t kViewsPerKeyframe = 3;
+        constexpr size_t kMinSharedPoints = 20;
+        constexpr size_t kMinFoundMatches = 12;
+
+        std::vector<std::shared_ptr<engine::Keyframe>> spreadOver(std::vector<std::shared_ptr<engine::Keyframe>> found,
+                                                                  const size_t limit) {
+            if (found.size() <= limit)
+                return found;
+            std::vector<std::shared_ptr<engine::Keyframe>> spread;
+            for (size_t i = 0; i < limit; ++i)
+                spread.push_back(found[i * (found.size() - 1) / (limit - 1)]);
+            return spread;
+        }
+
+        // Keyframes of a submap whose time within the clip lies in the range, in time order.
         std::vector<std::shared_ptr<engine::Keyframe>> keyframesIn(const engine::SlamMap& map, const double start,
                                                                    const double end) {
             std::vector<std::shared_ptr<engine::Keyframe>> found;
@@ -40,12 +58,7 @@ namespace lfs::slam {
             std::sort(found.begin(), found.end(), [](const auto& a, const auto& b) {
                 return a->source_local_timestamp < b->source_local_timestamp;
             });
-            if (found.size() <= kMaxKeyframesPerRange)
-                return found;
-            std::vector<std::shared_ptr<engine::Keyframe>> spread;
-            for (size_t i = 0; i < kMaxKeyframesPerRange; ++i)
-                spread.push_back(found[i * (found.size() - 1) / (kMaxKeyframesPerRange - 1)]);
-            return spread;
+            return found;
         }
 
         manual::View viewOf(const TrackedSubmap& submap, const engine::Keyframe& kf) {
@@ -64,65 +77,37 @@ namespace lfs::slam {
             return landmark->position;
         }
 
-    } // namespace
+        using KeyframeList = std::vector<std::shared_ptr<engine::Keyframe>>;
 
-    SolvedConnection solveManualConnection(const ManualConnection& connection,
-                                           const std::span<const TrackedSubmap> submaps) {
-        SolvedConnection solved;
-        solved.result.connection = connection;
-        solved.result.status = ManualStatus::NoKeyframes;
-        solved.link.clip_a = connection.clip_a;
-        solved.link.clip_b = connection.clip_b;
-        if (connection.clip_a >= submaps.size() || connection.clip_b >= submaps.size() ||
-            connection.clip_a == connection.clip_b)
-            return solved;
-        const TrackedSubmap& a = submaps[connection.clip_a];
-        const TrackedSubmap& b = submaps[connection.clip_b];
-        if (!a.map || !b.map || a.camera.isRig() || b.camera.isRig())
-            return solved;
-
-        const auto kfs_a = keyframesIn(*a.map, connection.a_start, connection.a_end);
-        const auto kfs_b = keyframesIn(*b.map, connection.b_start, connection.b_end);
-        if (kfs_a.empty() || kfs_b.empty())
-            return solved;
-
-        std::vector<DescriptorBatchItem> items;
-        for (const auto* range : {&kfs_a, &kfs_b}) {
-            for (const auto& kf : *range)
-                items.push_back({kf->descriptors, uint32_t(kf->observations.size())});
-        }
-        std::vector<DescriptorBatchPair> pairs;
-        for (uint32_t i = 0; i < kfs_a.size(); ++i) {
-            for (uint32_t j = 0; j < kfs_b.size(); ++j)
+        // Matches the listed keyframe pairs (index into `kfs_a`, index into `kfs_b`). A feature of
+        // one keyframe often matches several on the other side; one match is kept per feature of B,
+        // preferring a partner whose 3D position is known.
+        std::vector<manual::Match> matchKeyframes(const TrackedSubmap& a, const TrackedSubmap& b,
+                                                  const KeyframeList& kfs_a, const KeyframeList& kfs_b,
+                                                  const std::vector<std::pair<uint32_t, uint32_t>>& wanted) {
+            if (wanted.empty())
+                return {};
+            std::vector<DescriptorBatchItem> items;
+            for (const auto* range : {&kfs_a, &kfs_b}) {
+                for (const auto& kf : *range)
+                    items.push_back({kf->descriptors, uint32_t(kf->observations.size())});
+            }
+            std::vector<DescriptorBatchPair> pairs;
+            for (const auto& [i, j] : wanted)
                 pairs.push_back({i, uint32_t(kfs_a.size()) + j});
-        }
-        // Looser than automatic matching: the user has said these show the same place, and the
-        // geometry below rejects what is wrong.
-        SiftMatchConfig config;
-        config.max_ratio = 0.85f;
-        config.max_distance = 0.78f;
-        config.cross_check = true;
-        config.min_num_matches = 4;
-        const auto matched = matchSiftGpuBatch(items, pairs, config);
+            // Looser than automatic matching: the user has said these clips overlap, and the
+            // geometry rejects what is wrong.
+            SiftMatchConfig config;
+            config.max_ratio = 0.85f;
+            config.max_distance = 0.78f;
+            config.cross_check = true;
+            config.min_num_matches = 4;
+            const auto matched = matchSiftGpuBatch(items, pairs, config);
 
-        std::vector<manual::View> views_a, views_b;
-        for (const auto& kf : kfs_a) {
-            views_a.push_back(viewOf(a, *kf));
-            solved.keyframes_a.push_back(kf->id);
-        }
-        for (const auto& kf : kfs_b) {
-            views_b.push_back(viewOf(b, *kf));
-            solved.keyframes_b.push_back(kf->id);
-        }
-
-        // A feature of one keyframe often matches several keyframes on the other side. Keep one
-        // per feature, preferring a partner whose 3D position is known.
-        std::map<std::pair<uint32_t, uint32_t>, manual::Match> per_feature_b;
-        {
+            std::map<std::pair<uint32_t, uint32_t>, manual::Match> per_feature_b;
             std::scoped_lock lock(a.map->mutex, b.map->mutex);
-            for (size_t p = 0; p < pairs.size() && p < matched.size(); ++p) {
-                const uint32_t i = pairs[p].first;
-                const uint32_t j = pairs[p].second - uint32_t(kfs_a.size());
+            for (size_t p = 0; p < wanted.size() && p < matched.size(); ++p) {
+                const auto [i, j] = wanted[p];
                 const engine::Keyframe& ka = *kfs_a[i];
                 const engine::Keyframe& kb = *kfs_b[j];
                 for (const auto& [oa, ob] : matched[p]) {
@@ -146,22 +131,151 @@ namespace lfs::slam {
                         it->second = m;
                 }
             }
-        }
-        std::vector<manual::Match> matches;
-        const size_t stride = std::max<size_t>(1, per_feature_b.size() / kMaxMatches + 1);
-        size_t index = 0;
-        for (const auto& [key, match] : per_feature_b) {
-            if (index++ % stride == 0)
+            std::vector<manual::Match> matches;
+            for (const auto& [key, match] : per_feature_b)
                 matches.push_back(match);
+            return matches;
         }
 
-        const manual::Alignment alignment = manual::alignClips(views_a, views_b, matches);
+        std::vector<manual::Match> thinned(std::vector<manual::Match> matches, const size_t limit) {
+            if (matches.size() <= limit)
+                return matches;
+            std::vector<manual::Match> kept;
+            for (size_t i = 0; i < limit; ++i)
+                kept.push_back(matches[i * matches.size() / limit]);
+            return kept;
+        }
+
+        // Keyframe pairs of two roughly placed clips that look at the same 3D points.
+        std::vector<std::pair<uint32_t, uint32_t>> overlappingViews(const TrackedSubmap& a, const KeyframeList& kfs_a,
+                                                                    const TrackedSubmap& b, const KeyframeList& kfs_b,
+                                                                    const engine::Sim3& a_from_b) {
+            std::vector<std::pair<uint32_t, uint32_t>> pairs;
+            std::scoped_lock lock(a.map->mutex, b.map->mutex);
+            for (uint32_t j = 0; j < kfs_b.size(); ++j) {
+                const engine::Keyframe& kb = *kfs_b[j];
+                std::vector<Eigen::Vector3d> points;
+                for (size_t o = 0; o < kb.observations.size(); o += std::max<size_t>(1, kb.observations.size() / 300)) {
+                    if (const auto point = pointOf(*b.map, kb, o))
+                        points.push_back(a_from_b * *point);
+                }
+                if (points.size() < kMinSharedPoints)
+                    continue;
+                const Eigen::Vector3d facing_b = a_from_b.R * kb.pose_cw.R.row(2).transpose();
+                std::vector<std::pair<size_t, uint32_t>> seen;
+                for (uint32_t i = 0; i < kfs_a.size(); ++i) {
+                    const engine::Keyframe& ka = *kfs_a[i];
+                    if (facing_b.dot(ka.pose_cw.R.row(2).transpose()) < 0.5) // more than 60° apart
+                        continue;
+                    const auto& camera = a.camera.monoCalibration(ka.mono_camera_index);
+                    const double half_x = 0.5 * camera.width / camera.fx, half_y = 0.5 * camera.height / camera.fy;
+                    size_t count = 0;
+                    for (const auto& point : points) {
+                        const Eigen::Vector3d p = ka.pose_cw * point;
+                        count += p.z() > 0.0 && std::abs(p.x()) < half_x * p.z() && std::abs(p.y()) < half_y * p.z();
+                    }
+                    if (count >= kMinSharedPoints)
+                        seen.emplace_back(count, i);
+                }
+                const size_t keep = std::min(seen.size(), kViewsPerKeyframe);
+                std::partial_sort(seen.begin(), seen.begin() + keep, seen.end(), std::greater<>());
+                for (size_t k = 0; k < keep; ++k)
+                    pairs.emplace_back(seen[k].second, j);
+            }
+            return pairs;
+        }
+
+        // Every usable keyframe of a submap, thinned evenly to at most `limit`.
+        KeyframeList keyframesOf(const engine::SlamMap& map, const size_t limit) {
+            return spreadOver(keyframesIn(map, -1e12, 1e12), limit);
+        }
+
+    } // namespace
+
+    std::optional<Eigen::Vector3d> estimateSubmapDown(const TrackedSubmap& submap) {
+        if (!submap.map || submap.camera.isRig())
+            return std::nullopt;
+        std::vector<manual::CameraAxes> cameras;
+        std::vector<Eigen::Vector3d> points;
+        {
+            std::lock_guard lock(submap.map->mutex);
+            for (const uint32_t id : submap.map->keyframe_order) {
+                const auto kf = submap.map->getKeyframe(id);
+                if (!kf || kf->erased)
+                    continue;
+                const auto down = DisplayOrientation(std::max(0, kf->display_rotation)).displayDownInCamera();
+                const Eigen::Matrix3d world_from_camera = kf->pose_cw.R.transpose();
+                cameras.push_back({world_from_camera * Eigen::Vector3d(down.y, -down.x, 0.0),
+                                   world_from_camera * Eigen::Vector3d(down.x, down.y, down.z)});
+            }
+            for (const auto& [id, landmark] : submap.map->landmarks) {
+                if (landmark && !landmark->erased && landmark->position.allFinite() &&
+                    landmark->observations.size() >= 2)
+                    points.push_back(landmark->position);
+            }
+        }
+        const manual::UpEstimate estimate = manual::estimateDown(cameras, points);
+        LOG_INFO("Manual clip matching: clip {} gravity ±{:.1f}°{}", submap.clip_id + 1, estimate.uncertainty_deg,
+                 estimate.reliable() ? "" : " (too uncertain to hold level)");
+        if (!estimate.reliable())
+            return std::nullopt;
+        return estimate.down;
+    }
+
+    SolvedConnection solveManualConnection(const ManualConnection& connection,
+                                           const std::span<const TrackedSubmap> submaps,
+                                           const std::span<const std::optional<Eigen::Vector3d>> down) {
+        SolvedConnection solved;
+        solved.result.connection = connection;
+        solved.result.status = ManualStatus::NoKeyframes;
+        solved.link.clip_a = connection.clip_a;
+        solved.link.clip_b = connection.clip_b;
+        if (connection.clip_a >= submaps.size() || connection.clip_b >= submaps.size() ||
+            connection.clip_a == connection.clip_b)
+            return solved;
+        const TrackedSubmap& a = submaps[connection.clip_a];
+        const TrackedSubmap& b = submaps[connection.clip_b];
+        if (!a.map || !b.map || a.camera.isRig() || b.camera.isRig())
+            return solved;
+
+        const auto kfs_a =
+            spreadOver(keyframesIn(*a.map, connection.a_start, connection.a_end), kMaxKeyframesPerRange);
+        const auto kfs_b =
+            spreadOver(keyframesIn(*b.map, connection.b_start, connection.b_end), kMaxKeyframesPerRange);
+        if (kfs_a.empty() || kfs_b.empty())
+            return solved;
+
+        std::vector<std::pair<uint32_t, uint32_t>> pairs;
+        for (uint32_t i = 0; i < kfs_a.size(); ++i) {
+            for (uint32_t j = 0; j < kfs_b.size(); ++j)
+                pairs.emplace_back(i, j);
+        }
+        const auto matches = thinned(matchKeyframes(a, b, kfs_a, kfs_b, pairs), kMaxMatches);
+
+        std::vector<manual::View> views_a, views_b;
+        for (const auto& kf : kfs_a) {
+            views_a.push_back(viewOf(a, *kf));
+            solved.keyframes_a.push_back(kf->id);
+        }
+        for (const auto& kf : kfs_b) {
+            views_b.push_back(viewOf(b, *kf));
+            solved.keyframes_b.push_back(kf->id);
+        }
+
+        manual::AlignOptions options;
+        if (connection.clip_a < down.size() && connection.clip_b < down.size()) {
+            options.down_a = down[connection.clip_a];
+            options.down_b = down[connection.clip_b];
+        }
+        const manual::Alignment alignment = manual::alignClips(views_a, views_b, matches, options);
         solved.result.status = alignment.status;
         solved.result.matches = matches.size();
         solved.result.inliers = alignment.inlier_count;
         solved.result.median_px = alignment.median_px;
         solved.result.scale_uncertainty = alignment.scale_uncertainty;
         solved.result.rotation_uncertainty_deg = alignment.rotation_uncertainty_deg;
+        solved.result.levelled = alignment.levelled;
+        solved.result.tilt_deg = alignment.tilt_deg;
         solved.link.a_from_b = alignment.a_from_b;
         solved.link.views_a = std::move(views_a);
         solved.link.views_b = std::move(views_b);
@@ -172,51 +286,130 @@ namespace lfs::slam {
             }
         }
         LOG_INFO("Manual match {}: clip {} [{:.1f}-{:.1f}s] with clip {} [{:.1f}-{:.1f}s]: {} "
-                 "({}x{} keyframes, {} matches, {} agreeing, {:.1f}px, scale ±{:.1f}%, rotation ±{:.2f}°)",
+                 "({}x{} keyframes, {} matches, {} agreeing, {:.1f}px, scale ±{:.1f}%, rotation ±{:.2f}°, "
+                 "{}, these frames alone tilt {:.1f}°)",
                  connection.id, connection.clip_a + 1, connection.a_start, connection.a_end, connection.clip_b + 1,
                  connection.b_start, connection.b_end, manualStatusName(alignment.status), kfs_a.size(),
                  kfs_b.size(), matches.size(), alignment.inlier_count, alignment.median_px,
-                 100.0 * alignment.scale_uncertainty, alignment.rotation_uncertainty_deg);
+                 100.0 * alignment.scale_uncertainty, alignment.rotation_uncertainty_deg,
+                 alignment.levelled ? "held level" : "not held level", alignment.tilt_deg);
         return solved;
     }
 
     std::shared_ptr<const ManualPlan> planManualMerge(const std::span<const SolvedConnection> solved,
-                                                      const size_t submap_count, const bool auto_rest) {
+                                                      const std::span<const TrackedSubmap> submaps,
+                                                      const std::span<const std::optional<Eigen::Vector3d>> down,
+                                                      const std::stop_token stop) {
         std::vector<manual::Link> links;
-        std::vector<const SolvedConnection*> sources;
+        // Keyframe ids behind the views of each link.
+        std::vector<std::pair<std::vector<uint32_t>, std::vector<uint32_t>>> ids;
         for (const SolvedConnection& connection : solved) {
             if (!connection.link.matches.empty()) {
                 links.push_back(connection.link);
-                sources.push_back(&connection);
+                ids.emplace_back(connection.keyframes_a, connection.keyframes_b);
             }
         }
         if (links.empty())
             return nullptr;
-        const manual::Placement placement = manual::placeClips(submap_count, links);
+        manual::Placement placement = manual::placeClips(submaps.size(), links, down);
         if (placement.order.size() < 2)
             return nullptr;
+
+        // Clips see more of each other than the marked stretches, for instance through a doorway.
+        // Match everything that overlaps under the first placement.
+        const size_t marked = links.size();
+        std::vector<manual::Link> found;
+        std::vector<KeyframeList> found_a, found_b;
+        std::vector<uint32_t> placed = placement.order;
+        std::sort(placed.begin(), placed.end());
+        for (size_t x = 0; x < placed.size(); ++x) {
+            for (size_t y = x + 1; y < placed.size() && !stop.stop_requested(); ++y) {
+                const TrackedSubmap& a = submaps[placed[x]];
+                const TrackedSubmap& b = submaps[placed[y]];
+                const auto kfs_a = keyframesOf(*a.map, kMaxKeyframesPerClip);
+                const auto kfs_b = keyframesOf(*b.map, kMaxProbeKeyframes);
+                const engine::Sim3 a_from_b =
+                    placement.world_from_clip[placed[x]]->inverse() * *placement.world_from_clip[placed[y]];
+                manual::Link link;
+                link.clip_a = placed[x];
+                link.clip_b = placed[y];
+                try {
+                    link.matches = matchKeyframes(a, b, kfs_a, kfs_b,
+                                                  overlappingViews(a, kfs_a, b, kfs_b, a_from_b));
+                } catch (const std::exception& error) {
+                    LOG_WARN("Manual clip matching: cannot search clips {} and {} for more matches: {}",
+                             placed[x] + 1, placed[y] + 1, error.what());
+                }
+                if (link.matches.empty())
+                    continue;
+                for (const auto& kf : kfs_a)
+                    link.views_a.push_back(viewOf(a, *kf));
+                for (const auto& kf : kfs_b)
+                    link.views_b.push_back(viewOf(b, *kf));
+                found.push_back(std::move(link));
+                found_a.push_back(kfs_a);
+                found_b.push_back(kfs_b);
+            }
+        }
+
+        const auto fitting = [&](const manual::Link& link, const double gate_px) {
+            const engine::Sim3 a_from_b =
+                placement.world_from_clip[link.clip_a]->inverse() * *placement.world_from_clip[link.clip_b];
+            std::vector<manual::Match> kept;
+            for (const manual::Match& m : link.matches) {
+                if (manual::agrees(a_from_b, link.views_a[m.view_a], link.views_b[m.view_b], m, gate_px))
+                    kept.push_back(m);
+            }
+            return kept;
+        };
+        // Solve again with them: first admitting what the initial placement may still have wrong,
+        // then only what fits the improved one.
+        for (const double gate_px : {40.0, 10.0}) {
+            if (stop.stop_requested())
+                break;
+            links.resize(marked);
+            ids.resize(marked);
+            for (size_t f = 0; f < found.size(); ++f) {
+                manual::Link link = found[f];
+                link.matches = thinned(fitting(found[f], gate_px), kMaxMatches);
+                if (link.matches.size() < kMinFoundMatches)
+                    continue;
+                links.push_back(std::move(link));
+                auto& [views_a, views_b] = ids.emplace_back();
+                for (const auto& kf : found_a[f])
+                    views_a.push_back(kf->id);
+                for (const auto& kf : found_b[f])
+                    views_b.push_back(kf->id);
+            }
+            size_t added = 0;
+            for (size_t l = marked; l < links.size(); ++l)
+                added += links[l].matches.size();
+            placement = manual::placeClips(submaps.size(), links, down);
+            LOG_INFO("Manual clip matching: {} further matches within {:.0f}px", added, gate_px);
+        }
 
         auto plan = std::make_shared<ManualPlan>();
         plan->world_from_submap = placement.world_from_clip;
         plan->order = placement.order;
-        plan->auto_rest = auto_rest;
+        std::map<std::tuple<uint32_t, uint32_t, uint32_t, uint32_t>, ManualSeam> seams;
         for (size_t l = 0; l < links.size(); ++l) {
             const manual::Link& link = links[l];
             if (!plan->places(link.clip_a) || !plan->places(link.clip_b))
                 continue;
-            LOG_INFO("Manual match {}: {:.1f}px after placing all clips together",
-                     sources[l]->result.connection.id, placement.link_median_px[l]);
-            std::map<std::pair<uint32_t, uint32_t>, ManualSeam> seams;
-            for (const manual::Match& m : link.matches) {
-                const uint32_t kf_a = sources[l]->keyframes_a[m.view_a];
-                const uint32_t kf_b = sources[l]->keyframes_b[m.view_b];
-                auto [it, inserted] =
-                    seams.try_emplace({kf_a, kf_b}, ManualSeam{link.clip_a, kf_a, link.clip_b, kf_b, {}});
+            if (l < marked)
+                LOG_INFO("Manual clip matching: clips {} and {} fit to {:.1f}px after placing all clips",
+                         link.clip_a + 1, link.clip_b + 1, placement.link_median_px[l]);
+            // Only points that really coincide become one.
+            for (const manual::Match& m : fitting(link, 6.0)) {
+                const uint32_t kf_a = ids[l].first[m.view_a];
+                const uint32_t kf_b = ids[l].second[m.view_b];
+                auto [it, inserted] = seams.try_emplace({link.clip_a, kf_a, link.clip_b, kf_b},
+                                                        ManualSeam{link.clip_a, kf_a, link.clip_b, kf_b, {}});
                 it->second.observations.emplace_back(int(m.observation_a), int(m.observation_b));
             }
-            for (auto& [key, seam] : seams)
-                plan->seams.push_back(std::move(seam));
         }
+        for (auto& [key, seam] : seams)
+            plan->seams.push_back(std::move(seam));
         return plan;
     }
 
@@ -285,6 +478,9 @@ namespace lfs::slam {
         };
         notify();
         LOG_INFO("Manual clip matching: waiting for connections between {} clips", submaps.size());
+        std::vector<std::optional<Eigen::Vector3d>> down;
+        for (const TrackedSubmap& submap : submaps)
+            down.push_back(estimateSubmapDown(submap));
 
         std::shared_ptr<const ManualPlan> plan;
         while (const auto request = mailbox.wait(stop)) {
@@ -300,7 +496,7 @@ namespace lfs::slam {
                     continue; // unchanged since it was tested
                 SolvedConnection result;
                 try {
-                    result = solveManualConnection(connection, submaps);
+                    result = solveManualConnection(connection, submaps, down);
                 } catch (const std::exception& error) {
                     LOG_ERROR("Manual match {} failed: {}", connection.id, error.what());
                     result.result.connection = connection;
@@ -312,8 +508,8 @@ namespace lfs::slam {
                     solved.push_back(std::move(result));
                 notify();
             }
-            state.busy = false;
             if (!request->finish) {
+                state.busy = false;
                 notify();
                 continue;
             }
@@ -322,7 +518,7 @@ namespace lfs::slam {
                 return std::none_of(request->connections.begin(), request->connections.end(),
                                     [&](const ManualConnection& c) { return c.id == s.result.connection.id; });
             });
-            plan = planManualMerge(solved, submaps.size(), request->auto_rest);
+            plan = planManualMerge(solved, submaps, down, stop);
             LOG_INFO("Manual clip matching: merging with {} hand-placed clips", plan ? plan->order.size() : 0);
             break;
         }

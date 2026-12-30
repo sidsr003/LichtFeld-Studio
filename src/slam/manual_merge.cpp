@@ -21,10 +21,19 @@ namespace lfs::slam::manual {
         using Vector7 = Eigen::Matrix<double, 7, 1>;
         using Matrix7 = Eigen::Matrix<double, 7, 7>;
 
+        constexpr double kDegrees = 180.0 / 3.14159265358979323846;
         constexpr double kMinScale = 0.02;
         constexpr double kMaxScale = 50.0;
         constexpr size_t kScoreTerms = 800; // hypotheses are ranked on a subset this large
         constexpr double kStep = 1e-6;      // numeric differentiation
+
+        double median(std::vector<double> values) {
+            if (values.empty())
+                return 0.0;
+            const size_t middle = values.size() / 2;
+            std::nth_element(values.begin(), values.begin() + middle, values.end());
+            return values[middle];
+        }
 
         // One reprojection measurement: a 3D point from one clip seen by a camera of the other.
         struct Term {
@@ -91,9 +100,49 @@ namespace lfs::slam::manual {
             }
         };
 
-        // Levenberg-Marquardt on one Sim3 over the chosen terms. Returns the normal matrix.
-        Matrix7 refine(Sim3& S, const std::span<const View> views_a, const std::span<const View> views_b,
-                       const std::span<const Match> matches, const std::span<const Term> terms) {
+        // The directions a Sim3 [rotation, translation, scale] may move in: all seven, or with
+        // gravity held, only turning about it.
+        using Basis = Eigen::Matrix<double, 7, Eigen::Dynamic, 0, 7, 7>;
+
+        Basis basisFor(const std::optional<Eigen::Vector3d>& gravity) {
+            if (!gravity)
+                return Matrix7::Identity();
+            Basis B = Basis::Zero(7, 5);
+            B.block<3, 1>(0, 0) = *gravity;
+            B.block<4, 4>(3, 1).setIdentity();
+            return B;
+        }
+
+        // Turns `S` the shortest way that brings B's gravity onto A's, keeping `pivot_b` in place.
+        Sim3 levelled(const Sim3& S, const Eigen::Vector3d& down_a, const Eigen::Vector3d& down_b,
+                      const Eigen::Vector3d& pivot_b) {
+            const Eigen::Matrix3d fix = Eigen::Quaterniond::FromTwoVectors(S.R * down_b, down_a).toRotationMatrix();
+            const Eigen::Matrix3d R = engine::orthonormalizeSO3(fix * S.R);
+            return {S.s, R, S * pivot_b - S.s * (R * pivot_b)};
+        }
+
+        // With gravity known, two points fix the heading, scale and position.
+        std::optional<Sim3> solveLevelled(const std::array<Eigen::Vector3d, 2>& b,
+                                          const std::array<Eigen::Vector3d, 2>& a, const Eigen::Vector3d& down_a,
+                                          const Eigen::Vector3d& down_b) {
+            const Eigen::Matrix3d upright = Eigen::Quaterniond::FromTwoVectors(down_b, down_a).toRotationMatrix();
+            const Eigen::Vector3d step_a = a[1] - a[0];
+            const Eigen::Vector3d step_b = upright * (b[1] - b[0]);
+            const Eigen::Vector3d flat_a = step_a - down_a * down_a.dot(step_a);
+            const Eigen::Vector3d flat_b = step_b - down_a * down_a.dot(step_b);
+            if (step_b.norm() < 1e-6 || flat_a.norm() < 1e-6 || flat_b.norm() < 1e-6)
+                return std::nullopt;
+            const double yaw = std::atan2(flat_b.cross(flat_a).dot(down_a), flat_b.dot(flat_a));
+            const Eigen::Matrix3d R = Eigen::AngleAxisd(yaw, down_a).toRotationMatrix() * upright;
+            const double s = step_a.norm() / step_b.norm();
+            return Sim3{s, R, 0.5 * (a[0] + a[1]) - 0.5 * s * (R * (b[0] + b[1]))};
+        }
+
+        // Levenberg-Marquardt on one Sim3 over the chosen terms. Returns the normal matrix in the
+        // coordinates of `basis`.
+        Eigen::MatrixXd refine(Sim3& S, const std::span<const View> views_a, const std::span<const View> views_b,
+                               const std::span<const Match> matches, const std::span<const Term> terms,
+                               const Basis& basis) {
             const Kernel kernel;
             const auto cost_of = [&](const Sim3& candidate) {
                 double cost = 0.0;
@@ -104,6 +153,7 @@ namespace lfs::slam::manual {
             double lambda = 1e-4;
             double cost = cost_of(S);
             Matrix7 H = Matrix7::Zero();
+            Eigen::MatrixXd reduced = Eigen::MatrixXd::Zero(basis.cols(), basis.cols());
             for (int iteration = 0; iteration < 30; ++iteration) {
                 std::array<Sim3, 7> plus, plus_inverse, minus, minus_inverse;
                 for (int k = 0; k < 7; ++k) {
@@ -128,9 +178,10 @@ namespace lfs::slam::manual {
                     H.noalias() += w * J.transpose() * J;
                     g.noalias() += w * J.transpose() * r;
                 }
-                Matrix7 damped = H;
-                damped.diagonal() += lambda * H.diagonal().cwiseMax(1e-6);
-                const Vector7 delta = damped.ldlt().solve(-g);
+                reduced = basis.transpose() * H * basis;
+                Eigen::MatrixXd damped = reduced;
+                damped.diagonal() += lambda * reduced.diagonal().cwiseMax(1e-6);
+                const Vector7 delta = basis * damped.ldlt().solve(-(basis.transpose() * g));
                 if (!delta.allFinite())
                     break;
                 const Sim3 candidate = perturb(S, delta);
@@ -148,7 +199,7 @@ namespace lfs::slam::manual {
                         break;
                 }
             }
-            return H;
+            return reduced;
         }
 
         // Camera-pose hypotheses: P3P locates one camera of the `other` clip against the reference
@@ -248,38 +299,113 @@ namespace lfs::slam::manual {
             double scale = std::numeric_limits<double>::infinity();
         };
 
-        // Standard deviations from the normal matrix. A direction the data do not constrain at all
-        // leaves both infinite.
-        Spread uncertainty(const Matrix7& H, const double sigma_px) {
+        // Standard deviations from the normal matrix, whose first parameters are rotations and last
+        // one scale. A direction the data do not constrain at all leaves both infinite.
+        Spread uncertainty(const Eigen::MatrixXd& H, const double sigma_px) {
             Spread spread;
-            const Vector7 scaling = H.diagonal().cwiseMax(1e-12).cwiseSqrt().cwiseInverse();
-            const Matrix7 normalised = scaling.asDiagonal() * H * scaling.asDiagonal();
-            const Eigen::SelfAdjointEigenSolver<Matrix7> solver(normalised);
+            if (H.rows() < 5)
+                return spread;
+            const Eigen::VectorXd scaling = H.diagonal().cwiseMax(1e-12).cwiseSqrt().cwiseInverse();
+            const Eigen::MatrixXd normalised = scaling.asDiagonal() * H * scaling.asDiagonal();
+            const Eigen::SelfAdjointEigenSolver<Eigen::MatrixXd> solver(normalised);
             if (solver.info() != Eigen::Success || solver.eigenvalues()[0] < 1e-9)
                 return spread;
-            const Matrix7 inverse = solver.eigenvectors() * solver.eigenvalues().cwiseInverse().asDiagonal() *
-                                    solver.eigenvectors().transpose();
-            const Matrix7 covariance = scaling.asDiagonal() * inverse * scaling.asDiagonal();
-            spread.rotation_deg =
-                sigma_px * std::sqrt(covariance.topLeftCorner<3, 3>().trace()) * 180.0 / 3.14159265358979323846;
-            spread.scale = sigma_px * std::sqrt(covariance(6, 6));
+            const Eigen::MatrixXd inverse = solver.eigenvectors() *
+                                            solver.eigenvalues().cwiseInverse().asDiagonal() *
+                                            solver.eigenvectors().transpose();
+            const Eigen::MatrixXd covariance = scaling.asDiagonal() * inverse * scaling.asDiagonal();
+            const Eigen::Index rotations = H.rows() - 4;
+            spread.rotation_deg = sigma_px * std::sqrt(covariance.topLeftCorner(rotations, rotations).trace()) *
+                                  kDegrees;
+            spread.scale = sigma_px * std::sqrt(covariance(H.rows() - 1, H.rows() - 1));
             return spread;
         }
 
-        double median(std::vector<double> values) {
-            if (values.empty())
-                return 0.0;
-            const size_t middle = values.size() / 2;
-            std::nth_element(values.begin(), values.begin() + middle, values.end());
-            return values[middle];
+        // Dominant flat surfaces among a clip's 3D points, largest first.
+        struct Plane {
+            Eigen::Vector3d normal;
+            size_t inliers = 0;
+        };
+
+        std::vector<Plane> findPlanes(const std::span<const Eigen::Vector3d> points, std::mt19937_64& rng) {
+            constexpr size_t kMaxPoints = 4000;
+            std::vector<Eigen::Vector3d> remaining;
+            const size_t stride = std::max<size_t>(1, points.size() / kMaxPoints);
+            for (size_t i = 0; i < points.size(); i += stride) {
+                if (points[i].allFinite())
+                    remaining.push_back(points[i]);
+            }
+            std::vector<Plane> planes;
+            if (remaining.size() < 100)
+                return planes;
+
+            Eigen::Vector3d middle;
+            for (int axis = 0; axis < 3; ++axis) {
+                std::vector<double> values;
+                for (const auto& p : remaining)
+                    values.push_back(p[axis]);
+                middle[axis] = median(std::move(values));
+            }
+            std::vector<double> radii;
+            for (const auto& p : remaining)
+                radii.push_back((p - middle).norm());
+            const double tolerance = 0.015 * median(std::move(radii));
+            const size_t smallest = std::max<size_t>(60, remaining.size() / 25);
+
+            while (planes.size() < 8 && remaining.size() >= smallest) {
+                Eigen::Vector3d best_normal = Eigen::Vector3d::Zero(), best_point = Eigen::Vector3d::Zero();
+                size_t best_count = 0;
+                for (int iteration = 0; iteration < 500; ++iteration) {
+                    const Eigen::Vector3d& p = remaining[rng() % remaining.size()];
+                    const Eigen::Vector3d u = remaining[rng() % remaining.size()] - p;
+                    const Eigen::Vector3d v = remaining[rng() % remaining.size()] - p;
+                    Eigen::Vector3d normal = u.cross(v);
+                    if (normal.norm() < 1e-9 * (1.0 + u.squaredNorm()))
+                        continue;
+                    normal.normalize();
+                    size_t count = 0;
+                    for (const auto& q : remaining)
+                        count += std::abs(normal.dot(q - p)) < tolerance;
+                    if (count > best_count) {
+                        best_count = count;
+                        best_normal = normal;
+                        best_point = p;
+                    }
+                }
+                if (best_count < smallest)
+                    break;
+                std::vector<Eigen::Vector3d> inside, outside;
+                for (const auto& q : remaining)
+                    (std::abs(best_normal.dot(q - best_point)) < tolerance ? inside : outside).push_back(q);
+                remaining.swap(outside);
+
+                Eigen::Vector3d centre = Eigen::Vector3d::Zero();
+                for (const auto& q : inside)
+                    centre += q;
+                centre /= double(inside.size());
+                Eigen::Matrix3d scatter = Eigen::Matrix3d::Zero();
+                for (const auto& q : inside)
+                    scatter += (q - centre) * (q - centre).transpose();
+                scatter /= double(inside.size());
+                const Eigen::SelfAdjointEigenSolver<Eigen::Matrix3d> solver(scatter);
+                // Points along a line lie in many planes and say nothing about any of them.
+                if (solver.eigenvalues()[1] < 9.0 * tolerance * tolerance)
+                    continue;
+                planes.push_back({solver.eigenvectors().col(0), inside.size()});
+            }
+            return planes;
         }
 
     } // namespace
 
-    Alignment alignClips(const std::span<const View> views_a, const std::span<const View> views_b,
-                         const std::span<const Match> matches, const AlignOptions& options) {
+    namespace {
+
+    Alignment solveAlignment(const std::span<const View> views_a, const std::span<const View> views_b,
+                             const std::span<const Match> matches, const AlignOptions& options) {
         Alignment result;
         result.inliers.assign(matches.size(), 0);
+        const bool gravity = options.down_a && options.down_b;
+        result.levelled = gravity;
         if (matches.size() < options.min_inliers)
             return result;
         const std::vector<Term> terms = makeTerms(matches);
@@ -289,10 +415,26 @@ namespace lfs::slam::manual {
         }
 
         std::vector<uint32_t> both;
+        Eigen::Vector3d sum_a = Eigen::Vector3d::Zero(), sum_b = Eigen::Vector3d::Zero();
+        size_t count_a = 0, count_b = 0;
         for (uint32_t i = 0; i < matches.size(); ++i) {
-            if (matches[i].point_a && matches[i].point_b)
+            const Match& m = matches[i];
+            if (m.point_a && m.point_b)
                 both.push_back(i);
+            if (m.point_a) {
+                sum_a += *m.point_a;
+                ++count_a;
+            }
+            if (m.point_b) {
+                sum_b += *m.point_b;
+                ++count_b;
+            }
         }
+        const auto level = [&](const Sim3& S) {
+            const Eigen::Vector3d pivot = count_a ? S.inverse() * Eigen::Vector3d(sum_a / double(count_a))
+                                                  : Eigen::Vector3d(sum_b / double(count_b));
+            return levelled(S, *options.down_a, *options.down_b, pivot);
+        };
         const auto in_b = groupByView(matches, true);  // points of A seen by cameras of B
         const auto in_a = groupByView(matches, false); // points of B seen by cameras of A
         const auto usable = [](const std::vector<PnpGroup>& groups) {
@@ -318,7 +460,14 @@ namespace lfs::slam::manual {
         std::vector<Sim3> candidates;
         for (int iteration = 0; iteration < required; ++iteration) {
             candidates.clear();
-            if (both.size() >= 3 && iteration % 4 == 0) {
+            if (gravity && both.size() >= 2 && iteration % 4 == 0) {
+                const Match& first = matches[both[rng() % both.size()]];
+                const Match& second = matches[both[rng() % both.size()]];
+                if (const auto S = solveLevelled({*first.point_b, *second.point_b}, {*first.point_a, *second.point_a},
+                                                 *options.down_a, *options.down_b);
+                    S && S->s > kMinScale && S->s < kMaxScale)
+                    candidates.push_back(*S);
+            } else if (!gravity && both.size() >= 3 && iteration % 4 == 0) {
                 std::array<Eigen::Vector3d, 3> source, target;
                 std::array<uint32_t, 3> pick{};
                 for (int k = 0; k < 3; ++k) {
@@ -339,6 +488,10 @@ namespace lfs::slam::manual {
             } else {
                 pnpHypotheses(views_b, matches, true, in_b, usable_b, rng, candidates);
                 // pnpHypotheses maps the other clip (B) into the reference (A), which is what we want.
+            }
+            if (gravity) {
+                for (Sim3& S : candidates)
+                    S = level(S);
             }
 
             for (const Sim3& S : candidates) {
@@ -372,7 +525,8 @@ namespace lfs::slam::manual {
             return result;
         }
 
-        Matrix7 H = Matrix7::Zero();
+        const Basis basis = basisFor(gravity ? options.down_a : std::nullopt);
+        Eigen::MatrixXd H = Eigen::MatrixXd::Zero(basis.cols(), basis.cols());
         std::vector<Term> used;
         for (const double threshold : {3.0 * options.threshold_px, options.threshold_px, options.threshold_px}) {
             const auto errors = termErrors(best, views_a, views_b, matches, terms);
@@ -383,7 +537,7 @@ namespace lfs::slam::manual {
             }
             if (used.size() < 7)
                 break;
-            H = refine(best, views_a, views_b, matches, used);
+            H = refine(best, views_a, views_b, matches, used, basis);
         }
 
         const auto errors = termErrors(best, views_a, views_b, matches, terms);
@@ -420,7 +574,165 @@ namespace lfs::slam::manual {
         return result;
     }
 
-    Placement placeClips(const size_t clip_count, const std::span<const Link> links) {
+    } // namespace
+
+    Alignment alignClips(const std::span<const View> views_a, const std::span<const View> views_b,
+                         const std::span<const Match> matches, const AlignOptions& options) {
+        Alignment held = solveAlignment(views_a, views_b, matches, options);
+        if (!held.levelled)
+            return held;
+        AlignOptions unconstrained = options;
+        unconstrained.down_a.reset();
+        unconstrained.down_b.reset();
+        const Alignment loose = solveAlignment(views_a, views_b, matches, unconstrained);
+        if (!loose.usable())
+            return held;
+        const Eigen::Vector3d down_b = loose.a_from_b.R * *options.down_b;
+        held.tilt_deg = std::atan2(down_b.cross(*options.down_a).norm(), down_b.dot(*options.down_a)) * kDegrees;
+        // Matches that fit only when the clips are far from level mean gravity was estimated wrongly.
+        if (!held.usable() && held.tilt_deg > 10.0)
+            return loose;
+        return held;
+    }
+
+    bool agrees(const Sim3& a_from_b, const View& view_a, const View& view_b, const Match& match,
+                const double gate_px) {
+        if (!match.point_a && !match.point_b)
+            return false;
+        Match m = match;
+        m.view_a = m.view_b = 0;
+        const Sim3 b_from_a = a_from_b.inverse();
+        const std::span<const View> a(&view_a, 1), b(&view_b, 1);
+        if (m.point_a && residual(a_from_b, b_from_a, a, b, m, true).norm() >= gate_px)
+            return false;
+        if (m.point_b && residual(a_from_b, b_from_a, a, b, m, false).norm() >= gate_px)
+            return false;
+        if (m.point_a && m.point_b) {
+            const double depth = (*m.point_a - view_a.pose_cw.center()).norm();
+            return (a_from_b * *m.point_b - *m.point_a).norm() <= 0.2 * depth;
+        }
+        return true;
+    }
+
+    std::optional<Eigen::Vector3d> reconcilePoint(const std::span<const Ray> rays, const Eigen::Vector3d& current) {
+        if (rays.size() < 2)
+            return std::nullopt;
+        Eigen::Matrix3d A = Eigen::Matrix3d::Zero();
+        Eigen::Vector3d b = Eigen::Vector3d::Zero();
+        for (const Ray& ray : rays) {
+            const Eigen::Matrix3d across = Eigen::Matrix3d::Identity() - ray.direction * ray.direction.transpose();
+            A += across;
+            b += across * ray.origin;
+        }
+        // Nearly parallel rays leave the distance open.
+        if (Eigen::SelfAdjointEigenSolver<Eigen::Matrix3d>(A).eigenvalues()[0] < 2e-4 * double(rays.size()))
+            return std::nullopt;
+        const Eigen::Vector3d point = A.ldlt().solve(b);
+        const auto error = [&](const Eigen::Vector3d& X) {
+            double sum = 0.0;
+            for (const Ray& ray : rays) {
+                const Eigen::Vector3d to = X - ray.origin;
+                if (to.dot(ray.direction) <= 0.0)
+                    return std::numeric_limits<double>::infinity();
+                sum += std::atan2(to.cross(ray.direction).norm(), to.dot(ray.direction));
+            }
+            return sum;
+        };
+        if (!point.allFinite() || !(error(point) < error(current)))
+            return std::nullopt;
+        return point;
+    }
+
+    UpEstimate estimateDown(const std::span<const CameraAxes> cameras,
+                            const std::span<const Eigen::Vector3d> points) {
+        UpEstimate result;
+        Eigen::Matrix3d scatter = Eigen::Matrix3d::Zero();
+        Eigen::Vector3d down_sum = Eigen::Vector3d::Zero(), right_sum = Eigen::Vector3d::Zero();
+        size_t count = 0;
+        for (const CameraAxes& camera : cameras) {
+            if (!camera.right.allFinite() || !camera.down.allFinite() || camera.right.norm() < 0.5)
+                continue;
+            const Eigen::Vector3d right = camera.right.normalized();
+            scatter += right * right.transpose();
+            right_sum += right;
+            down_sum += camera.down.normalized();
+            ++count;
+        }
+        if (count < 5 || down_sum.norm() < 1e-6)
+            return result;
+        scatter /= double(count);
+        const Eigen::Vector3d mean_right = right_sum / double(count);
+        const Eigen::Vector3d mean_down = down_sum.normalized();
+
+        constexpr double kRadians = 1.0 / kDegrees;
+        const auto information = [](const double degrees) { return 1.0 / std::pow(degrees * kRadians, 2); };
+        // Weights are the inverse variances of one measurement: a camera's roll, the average
+        // camera's pitch (people aim up and down), and a fitted wall or floor. Few cameras are
+        // counted, because a hand's roll is largely the same from frame to frame, and surfaces
+        // therefore outweigh them.
+        const double cameras_n = double(std::min<size_t>(count, 12));
+        const double camera_weight = cameras_n * information(3.0);
+        const Eigen::Matrix3d identity = Eigen::Matrix3d::Identity();
+        // The spread of roll itself (the right axis moving along the image's down) is noise, not a
+        // sign that down lies elsewhere. Left in, it outvotes the pitch prior when headings are few.
+        const double roll_spread =
+            std::min(mean_down.dot(scatter * mean_down), std::pow(std::sin(3.0 * kRadians), 2));
+        const Eigen::Matrix3d from_cameras =
+            camera_weight * (scatter - roll_spread * mean_down * mean_down.transpose()) +
+            information(20.0) * (identity - mean_down * mean_down.transpose());
+
+        std::mt19937_64 rng(0x646F776EULL);
+        const auto planes = findPlanes(points, rng);
+        Eigen::Vector3d down = mean_down;
+        Eigen::Vector3d eigenvalues = Eigen::Vector3d::Zero();
+        Eigen::Matrix3d eigenvectors = identity;
+        size_t used = 0;
+        // A negative window uses the cameras alone, to get a start for classifying surfaces.
+        for (const double window : {-1.0, 40.0, 15.0, 8.0}) {
+            Eigen::Matrix3d M = from_cameras;
+            used = 0;
+            for (const Plane& plane : planes) {
+                if (window < 0.0)
+                    break;
+                const double weight = information(0.6) * std::min(1.0, double(plane.inliers) / 300.0);
+                const double along = std::abs(plane.normal.dot(down));
+                const Eigen::Matrix3d normal = plane.normal * plane.normal.transpose();
+                if (along > std::cos(window * kRadians)) { // floor, ceiling or table
+                    M += weight * (identity - normal);
+                    ++used;
+                } else if (along < std::sin(window * kRadians)) { // wall
+                    M += weight * normal;
+                    ++used;
+                }
+            }
+            const Eigen::SelfAdjointEigenSolver<Eigen::Matrix3d> solver(M);
+            eigenvalues = solver.eigenvalues();
+            eigenvectors = solver.eigenvectors();
+            down = eigenvectors.col(0);
+            if (down.dot(mean_down) < 0.0)
+                down = -down;
+        }
+
+        double variance = 0.0, bias_sensitivity = 0.0;
+        for (int k = 1; k < 3; ++k) {
+            const double stiffness = eigenvalues[k] - eigenvalues[0];
+            if (stiffness < 1e-9)
+                return result;
+            variance = std::max(variance, 1.0 / stiffness);
+            // Tilt caused by a roll that is the same in every frame. It cancels over a full turn.
+            const double shift = camera_weight * eigenvectors.col(k).dot(mean_right) / stiffness;
+            bias_sensitivity += shift * shift;
+        }
+        const double disagreement = eigenvalues[0] / std::max(1.0, cameras_n + double(used) - 1.0);
+        const double statistical = std::sqrt(variance * std::max(1.0, disagreement)) * kDegrees;
+        result.down = down;
+        result.uncertainty_deg =
+            std::sqrt(statistical * statistical + 9.0 * bias_sensitivity + 0.25); // 3° of steady roll, 0.5° floor
+        return result;
+    }
+
+    Placement placeClips(const size_t clip_count, const std::span<const Link> links,
+                         const std::span<const std::optional<Eigen::Vector3d>> down) {
         Placement placement;
         placement.world_from_clip.resize(clip_count);
         placement.link_median_px.assign(links.size(), 0.0);
@@ -453,6 +765,7 @@ namespace lfs::slam::manual {
             ++group_clips[root(i)];
             group_matches[root(i)] += weight[i];
         }
+        const auto has_down = [&](const uint32_t clip) { return clip < down.size() && down[clip].has_value(); };
         uint32_t anchor = std::numeric_limits<uint32_t>::max();
         for (uint32_t i = 0; i < clip_count; ++i) {
             if (weight[i] == 0)
@@ -462,13 +775,35 @@ namespace lfs::slam::manual {
                 continue;
             }
             const auto key = [&](const uint32_t c) {
-                return std::array<size_t, 3>{group_clips[root(c)], group_matches[root(c)], weight[c]};
+                return std::array<size_t, 4>{group_clips[root(c)], group_matches[root(c)], size_t(has_down(c)),
+                                             weight[c]};
             };
             if (key(i) > key(anchor))
                 anchor = i;
         }
         if (anchor == std::numeric_limits<uint32_t>::max())
             return placement;
+
+        // Where each clip's matched points are centred, in its own coordinates: the pivot for levelling.
+        std::vector<Eigen::Vector3d> pivot(clip_count, Eigen::Vector3d::Zero());
+        std::vector<size_t> pivot_count(clip_count, 0);
+        for (const Link& link : links) {
+            if (!valid(link))
+                continue;
+            for (const Match& m : link.matches) {
+                if (m.point_a) {
+                    pivot[link.clip_a] += *m.point_a;
+                    ++pivot_count[link.clip_a];
+                }
+                if (m.point_b) {
+                    pivot[link.clip_b] += *m.point_b;
+                    ++pivot_count[link.clip_b];
+                }
+            }
+        }
+        for (uint32_t i = 0; i < clip_count; ++i)
+            pivot[i] /= double(std::max<size_t>(1, pivot_count[i]));
+        const auto held = [&](const uint32_t clip) { return has_down(anchor) && has_down(clip); };
 
         // Start from the strongest spanning tree.
         auto& world = placement.world_from_clip;
@@ -483,22 +818,24 @@ namespace lfs::slam::manual {
             }
             if (!next)
                 break;
-            if (world[next->clip_a]) {
-                world[next->clip_b] = *world[next->clip_a] * next->a_from_b;
-                placement.order.push_back(next->clip_b);
-            } else {
-                world[next->clip_a] = *world[next->clip_b] * next->a_from_b.inverse();
-                placement.order.push_back(next->clip_a);
-            }
+            const bool from_a = world[next->clip_a].has_value();
+            const uint32_t clip = from_a ? next->clip_b : next->clip_a;
+            world[clip] = from_a ? *world[next->clip_a] * next->a_from_b
+                                 : *world[next->clip_b] * next->a_from_b.inverse();
+            if (held(clip))
+                world[clip] = levelled(*world[clip], *down[anchor], *down[clip], pivot[clip]);
+            placement.order.push_back(clip);
         }
 
-        // Joint adjustment of every placed clip except the anchor.
+        // Joint adjustment of every placed clip except the anchor, each as one rigid similarity.
+        std::vector<Basis> basis(clip_count, Basis::Zero(7, 0));
         std::vector<int> column(clip_count, -1);
         int columns = 0;
         for (const uint32_t clip : placement.order) {
             if (clip != anchor) {
+                basis[clip] = basisFor(held(clip) ? down[anchor] : std::nullopt);
                 column[clip] = columns;
-                columns += 7;
+                columns += int(basis[clip].cols());
             }
         }
         std::vector<std::vector<Term>> link_terms(links.size());
@@ -507,7 +844,7 @@ namespace lfs::slam::manual {
                 link_terms[l] = makeTerms(links[l].matches);
         }
 
-        const Kernel kernel{3.0, true};
+        Kernel kernel{3.0, true};
         const auto relative = [](const Sim3& a, const Sim3& b) { return a.inverse() * b; }; // B into A
         const auto total_cost = [&](const std::vector<std::optional<Sim3>>& poses) {
             double cost = 0.0;
@@ -522,76 +859,87 @@ namespace lfs::slam::manual {
             return cost;
         };
 
-        double lambda = 1e-4;
-        double cost = columns > 0 ? total_cost(world) : 0.0;
-        for (int iteration = 0; columns > 0 && iteration < 40; ++iteration) {
-            Eigen::MatrixXd H = Eigen::MatrixXd::Zero(columns, columns);
-            Eigen::VectorXd g = Eigen::VectorXd::Zero(columns);
-            for (size_t l = 0; l < links.size(); ++l) {
-                if (link_terms[l].empty())
-                    continue;
-                const Link& link = links[l];
-                const Sim3 S = relative(*world[link.clip_a], *world[link.clip_b]);
-                const Sim3 S_inverse = S.inverse();
-                // Parameters 0-6 move clip A, 7-13 move clip B.
-                std::array<Sim3, 14> plus, plus_inverse, minus, minus_inverse;
-                for (int k = 0; k < 14; ++k) {
-                    for (const double sign : {1.0, -1.0}) {
-                        const Vector7 delta = unit(k % 7, sign * kStep);
-                        const Sim3 moved =
-                            k < 7 ? relative(perturb(*world[link.clip_a], delta), *world[link.clip_b])
-                                  : relative(*world[link.clip_a], perturb(*world[link.clip_b], delta));
-                        (sign > 0 ? plus : minus)[k] = moved;
-                        (sign > 0 ? plus_inverse : minus_inverse)[k] = moved.inverse();
-                    }
-                }
-                const std::array<int, 2> at{column[link.clip_a], column[link.clip_b]};
-                for (const Term& term : link_terms[l]) {
-                    const Match& m = link.matches[term.match];
-                    const Eigen::Vector3d r =
-                        residual(S, S_inverse, link.views_a, link.views_b, m, term.into_b);
-                    Eigen::Matrix<double, 3, 14> J;
+        // Wide first, so that matches still far off can pull, then tight.
+        for (const double width : {12.0, 3.0}) {
+            kernel.width = width;
+            double lambda = 1e-4;
+            double cost = columns > 0 ? total_cost(world) : 0.0;
+            for (int iteration = 0; columns > 0 && iteration < 40; ++iteration) {
+                Eigen::MatrixXd H = Eigen::MatrixXd::Zero(columns, columns);
+                Eigen::VectorXd g = Eigen::VectorXd::Zero(columns);
+                for (size_t l = 0; l < links.size(); ++l) {
+                    if (link_terms[l].empty())
+                        continue;
+                    const Link& link = links[l];
+                    const Sim3 S = relative(*world[link.clip_a], *world[link.clip_b]);
+                    const Sim3 S_inverse = S.inverse();
+                    // Parameters 0-6 move clip A, 7-13 move clip B.
+                    std::array<Sim3, 14> plus, plus_inverse, minus, minus_inverse;
                     for (int k = 0; k < 14; ++k) {
-                        J.col(k) =
-                            (residual(plus[k], plus_inverse[k], link.views_a, link.views_b, m, term.into_b) -
-                             residual(minus[k], minus_inverse[k], link.views_a, link.views_b, m, term.into_b)) /
-                            (2.0 * kStep);
+                        for (const double sign : {1.0, -1.0}) {
+                            const Vector7 delta = unit(k % 7, sign * kStep);
+                            const Sim3 moved =
+                                k < 7 ? relative(perturb(*world[link.clip_a], delta), *world[link.clip_b])
+                                      : relative(*world[link.clip_a], perturb(*world[link.clip_b], delta));
+                            (sign > 0 ? plus : minus)[k] = moved;
+                            (sign > 0 ? plus_inverse : minus_inverse)[k] = moved.inverse();
+                        }
                     }
-                    const double w = kernel.weight(r.norm());
-                    for (int i = 0; i < 2; ++i) {
-                        if (at[i] < 0)
-                            continue;
-                        g.segment<7>(at[i]).noalias() += w * J.middleCols<7>(7 * i).transpose() * r;
-                        for (int j = 0; j < 2; ++j) {
-                            if (at[j] >= 0)
-                                H.block<7, 7>(at[i], at[j]).noalias() +=
-                                    w * J.middleCols<7>(7 * i).transpose() * J.middleCols<7>(7 * j);
+                    const std::array<uint32_t, 2> clips{link.clip_a, link.clip_b};
+                    for (const Term& term : link_terms[l]) {
+                        const Match& m = link.matches[term.match];
+                        const Eigen::Vector3d r =
+                            residual(S, S_inverse, link.views_a, link.views_b, m, term.into_b);
+                        Eigen::Matrix<double, 3, 14> J;
+                        for (int k = 0; k < 14; ++k) {
+                            J.col(k) =
+                                (residual(plus[k], plus_inverse[k], link.views_a, link.views_b, m, term.into_b) -
+                                 residual(minus[k], minus_inverse[k], link.views_a, link.views_b, m, term.into_b)) /
+                                (2.0 * kStep);
+                        }
+                        const double w = kernel.weight(r.norm());
+                        std::array<Eigen::Matrix<double, 3, Eigen::Dynamic, 0, 3, 7>, 2> reduced;
+                        for (int i = 0; i < 2; ++i)
+                            reduced[i] = J.middleCols<7>(7 * i) * basis[clips[i]];
+                        for (int i = 0; i < 2; ++i) {
+                            const int at = column[clips[i]];
+                            if (at < 0)
+                                continue;
+                            g.segment(at, reduced[i].cols()).noalias() += w * reduced[i].transpose() * r;
+                            for (int j = 0; j < 2; ++j) {
+                                const int other = column[clips[j]];
+                                if (other >= 0)
+                                    H.block(at, other, reduced[i].cols(), reduced[j].cols()).noalias() +=
+                                        w * reduced[i].transpose() * reduced[j];
+                            }
                         }
                     }
                 }
-            }
-            Eigen::MatrixXd damped = H;
-            damped.diagonal() += lambda * H.diagonal().cwiseMax(1e-6);
-            const Eigen::VectorXd delta = damped.ldlt().solve(-g);
-            if (!delta.allFinite())
-                break;
-            auto candidate = world;
-            for (const uint32_t clip : placement.order) {
-                if (column[clip] >= 0)
-                    candidate[clip] = perturb(*world[clip], delta.segment<7>(column[clip]));
-            }
-            const double candidate_cost = total_cost(candidate);
-            if (candidate_cost < cost) {
-                const double gain = (cost - candidate_cost) / std::max(cost, 1e-12);
-                world = std::move(candidate);
-                cost = candidate_cost;
-                lambda = std::max(lambda * 0.3, 1e-7);
-                if (gain < 1e-7)
+                Eigen::MatrixXd damped = H;
+                damped.diagonal() += lambda * H.diagonal().cwiseMax(1e-6);
+                const Eigen::VectorXd delta = damped.ldlt().solve(-g);
+                if (!delta.allFinite())
                     break;
-            } else {
-                lambda *= 8.0;
-                if (lambda > 1e6)
-                    break;
+                auto candidate = world;
+                for (const uint32_t clip : placement.order) {
+                    if (column[clip] >= 0) {
+                        const Vector7 step = basis[clip] * delta.segment(column[clip], basis[clip].cols());
+                        candidate[clip] = perturb(*world[clip], step);
+                    }
+                }
+                const double candidate_cost = total_cost(candidate);
+                if (candidate_cost < cost) {
+                    const double gain = (cost - candidate_cost) / std::max(cost, 1e-12);
+                    world = std::move(candidate);
+                    cost = candidate_cost;
+                    lambda = std::max(lambda * 0.3, 1e-7);
+                    if (gain < 1e-7)
+                        break;
+                } else {
+                    lambda *= 8.0;
+                    if (lambda > 1e6)
+                        break;
+                }
             }
         }
 

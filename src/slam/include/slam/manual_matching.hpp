@@ -65,6 +65,8 @@ namespace lfs::slam {
         double median_px = 0.0;
         double scale_uncertainty = 0.0;        // relative, one standard deviation
         double rotation_uncertainty_deg = 0.0; // one standard deviation
+        bool levelled = false;                 // both clips were kept level with gravity
+        double tilt_deg = 0.0;                 // tilt these frames alone would have given
     };
 
     struct ManualKeyframe {
@@ -89,8 +91,7 @@ namespace lfs::slam {
     };
 
     struct ManualRequest {
-        bool finish = false;    // join the clips and continue; otherwise only test
-        bool auto_rest = true;  // also try automatic matching for clips no connection reaches
+        bool finish = false; // join the clips and continue; otherwise only test
         std::vector<ManualConnection> connections;
     };
 

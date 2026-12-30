@@ -3186,13 +3186,12 @@
     "connections": "Conexiones",
     "remove": "Quitar",
     "add": "Añadir conexión",
-    "auto_rest": "Unir también los demás clips automáticamente",
     "skip": "Usar solo la unión automática",
     "merge": "Fusionar clips",
     "testing": "Probando conexiones…",
     "not_waiting": "El seguimiento no está esperando conexiones.",
     "all_linked": "Los {count} clips están conectados.",
-    "not_all_linked": "Grupos conectados: {groups}. Sin conectar: {alone}. Solo el primer grupo se coloca a mano; conecte los demás con él.",
+    "not_all_linked": "Grupos conectados: {groups}. Sin conectar: {alone}. Solo se fusiona el primer grupo; conecte los demás con él.",
     "status_pending": "Pendiente de prueba",
     "status_matched": "Buena: coinciden {inliers} de {matches} correspondencias",
     "status_weak": "Débil: coinciden {inliers} de {matches} correspondencias; tamaño ±{scale} %, ángulo ±{rotation}°. Use rangos más largos o añada otra conexión.",
@@ -3200,7 +3199,9 @@
     "status_no_matches": "Los dos rangos no se parecen.",
     "status_no_3d": "Ningún rango tiene puntos 3D. Elija fotogramas en los que la cámara se mueva.",
     "status_no_fit": "{matches} correspondencias, pero no coinciden en una posición. Compruebe que ambos rangos muestran el mismo lugar.",
-    "status_no_scale": "Hay correspondencias, pero muy pocas para fijar tamaño y ángulo. Use rangos más largos."
+    "status_no_scale": "Hay correspondencias, pero muy pocas para fijar tamaño y ángulo. Use rangos más largos.",
+    "levelled": "Suelos nivelados (estos fotogramas por sí solos habrían inclinado el clip {tilt}°).",
+    "not_levelled": "En un clip no está claro dónde es abajo; la inclinación sale solo de estos fotogramas."
   },
   "histogram": {
     "title_eyebrow": "Análisis de gaussianas",

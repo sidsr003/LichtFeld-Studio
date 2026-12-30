@@ -34,7 +34,13 @@ Separate clips are tracked into their own maps and then merged. If some clips ar
 1. When tracking finishes, the **Match clips** window opens with one node per clip.
 2. Click two clips. In each strip, click the first and last frame that show the same place, then **Add connection**. Both ranges should view the place from a similar direction.
 3. Each connection is tested at once: green is good, amber is usable but poorly constrained, red does not hold.
-4. **Merge clips**. Clips in the largest linked group are placed from your connections; the others are matched automatically unless **Also match other clips automatically** is off.
+4. **Merge clips**. Only clips in the largest linked group are merged.
+
+Each clip stays exactly as it was tracked and is moved by one rotation, translation and scale. No bundle adjustment bends it afterwards.
+
+- **Level floors.** Gravity is estimated for every clip from the whole of it: the camera's horizon as it turns, and the walls and floor. Clips are then only allowed to turn about that axis, so a doorway decides heading, position and scale but cannot tilt a room. Turning through a wide range of headings in each clip makes this estimate reliable.
+- **More than the doorway.** After the first placement, everything that two clips both see (for instance into the next room) is matched too, and the placement is solved again.
+- **Shared points.** Points found in several clips become one, positioned where the views from all of them meet.
 
 ## Multi-Camera Rig Calibration JSON
 

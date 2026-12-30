@@ -206,9 +206,110 @@ namespace {
             EXPECT_LT(px, 3.0);
     }
 
+    // Cameras of a room sweep: heading over `degrees`, looking down by about 20°, with hand roll.
+    std::vector<CameraAxes> sweep(const double degrees_covered, const Eigen::Vector3d& down, std::mt19937_64& rng) {
+        std::normal_distribution<double> roll(0.0, 2.0 * std::numbers::pi / 180.0);
+        const Eigen::Matrix3d tipped =
+            Eigen::Quaterniond::FromTwoVectors(Eigen::Vector3d::UnitY(), down).toRotationMatrix();
+        std::vector<CameraAxes> cameras;
+        for (int i = 0; i < 60; ++i) {
+            const double heading = degrees_covered * std::numbers::pi / 180.0 * i / 59.0;
+            const SE3 view = lookAt({0.0, -0.5, 0.0}, {2.0 * std::sin(heading), 0.25, 2.0 * std::cos(heading)});
+            const Eigen::AngleAxisd hand(roll(rng), view.R.row(2).transpose());
+            cameras.push_back({tipped * (hand * view.R.row(0).transpose()),
+                               tipped * (hand * view.R.row(1).transpose())});
+        }
+        return cameras;
+    }
+
+    double angleBetween(const Eigen::Vector3d& a, const Eigen::Vector3d& b) {
+        return std::atan2(a.cross(b).norm(), a.dot(b)) * 180.0 / std::numbers::pi;
+    }
+
+    TEST(SlamManualMerge, FindsGravityFromAWholeClipAndSaysWhenItCannot) {
+        std::mt19937_64 rng(3);
+        const Eigen::Vector3d down = Eigen::Vector3d(0.3, 0.9, -0.2).normalized();
+        const auto around = estimateDown(sweep(300.0, down, rng), {});
+        EXPECT_TRUE(around.reliable()) << around.uncertainty_deg;
+        EXPECT_LT(angleBetween(around.down, down), 1.0);
+
+        // Looking one way only says nothing about pitch.
+        const auto one_way = sweep(5.0, down, rng);
+        EXPECT_FALSE(estimateDown(one_way, {}).reliable());
+
+        // Two walls and the floor settle it.
+        const Eigen::Matrix3d tipped =
+            Eigen::Quaterniond::FromTwoVectors(Eigen::Vector3d::UnitY(), down).toRotationMatrix();
+        std::uniform_real_distribution<double> u(-2.0, 2.0);
+        std::normal_distribution<double> noise(0.0, 0.01);
+        std::vector<Eigen::Vector3d> room;
+        for (int i = 0; i < 600; ++i) {
+            room.push_back(tipped * Eigen::Vector3d(u(rng), 1.2 + noise(rng), u(rng)));
+            room.push_back(tipped * Eigen::Vector3d(2.0 + noise(rng), 0.5 * u(rng), u(rng)));
+            room.push_back(tipped * Eigen::Vector3d(u(rng), 0.5 * u(rng), 2.0 + noise(rng)));
+        }
+        const auto walled = estimateDown(one_way, room);
+        EXPECT_TRUE(walled.reliable()) << walled.uncertainty_deg;
+        EXPECT_LT(angleBetween(walled.down, down), 1.0);
+    }
+
+    TEST(SlamManualMerge, KeepsClipsLevelWhateverTheDoorwaySuggests) {
+        const Eigen::Vector3d down = Eigen::Vector3d::UnitY();
+        AlignOptions held;
+        held.down_a = down;
+        held.down_b = kWorldB.R * down;
+
+        for (const bool b_side : {true, false}) {
+            SceneOptions options;
+            options.a_has_points = true;
+            options.b_has_points = b_side;
+            const Scene scene = makeScene(kWorldA, kWorldB, options);
+            const auto result = alignClips(scene.views_a, scene.views_b, scene.matches, held);
+            ASSERT_TRUE(result.usable()) << lfs::slam::manualStatusName(result.status);
+            EXPECT_TRUE(result.levelled);
+            EXPECT_LT(angleBetween(result.a_from_b.R * *held.down_b, down), 1e-3);
+            expectClose(result.a_from_b, kWorldA * kWorldB.inverse());
+        }
+
+        // Clip B's reconstruction is tipped by 6 degrees against its gravity at the doorway.
+        const Sim3 tipped = similarity(1.0, {6.0 * std::numbers::pi / 180.0, 0.0, 0.0}, {0.0, 0.0, 0.0});
+        const Scene scene = makeScene(kWorldA, kWorldB * tipped, {});
+        const auto result = alignClips(scene.views_a, scene.views_b, scene.matches, held);
+        ASSERT_TRUE(result.usable()) << lfs::slam::manualStatusName(result.status);
+        EXPECT_LT(angleBetween(result.a_from_b.R * *held.down_b, down), 1e-3);
+        EXPECT_NEAR(result.tilt_deg, 6.0, 1.0);
+
+        // The joint placement keeps every clip level too.
+        const std::vector<std::optional<Eigen::Vector3d>> downs{down, held.down_b};
+        const std::vector<Link> links{{0, 1, scene.views_a, scene.views_b, scene.matches, result.a_from_b}};
+        const Placement placement = placeClips(2, links, downs);
+        ASSERT_EQ(placement.order.size(), 2u);
+        const Sim3 a_from_b = placement.world_from_clip[0]->inverse() * *placement.world_from_clip[1];
+        EXPECT_LT(angleBetween(a_from_b.R * *held.down_b, down), 1e-3);
+    }
+
+    TEST(SlamManualMerge, AdmitsFurtherMatchesOnlyWhereTheClipsAgreeAndReconcilesThem) {
+        const Sim3 truth = kWorldA * kWorldB.inverse();
+        const Scene scene = makeScene(kWorldA, kWorldB, {});
+        const Match& good = scene.matches.front();
+        Match elsewhere = good;
+        elsewhere.point_b = *good.point_b + Eigen::Vector3d(0.6, 0.0, 0.0);
+        EXPECT_TRUE(agrees(truth, scene.views_a[good.view_a], scene.views_b[good.view_b], good, 6.0));
+        EXPECT_FALSE(agrees(truth, scene.views_a[good.view_a], scene.views_b[good.view_b], elsewhere, 6.0));
+
+        const Eigen::Vector3d point(0.2, -0.1, 3.0);
+        std::vector<Ray> rays;
+        for (const double x : {-1.0, 0.0, 1.0})
+            rays.push_back({{x, 0.0, 0.0}, (point - Eigen::Vector3d(x, 0.0, 0.0)).normalized()});
+        const auto found = reconcilePoint(rays, point + Eigen::Vector3d(0.05, 0.0, 0.1));
+        ASSERT_TRUE(found.has_value());
+        EXPECT_LT((*found - point).norm(), 1e-9);
+        EXPECT_FALSE(reconcilePoint(std::span(rays).first(1), point).has_value());
+    }
+
     TEST(SlamManualMerge, MailboxDeliversRequestsAndReleasesOnStop) {
         lfs::slam::ManualMatchingMailbox mailbox;
-        mailbox.post({true, false, {{7}}});
+        mailbox.post({true, {{7}}});
         std::stop_source source;
         const auto request = mailbox.wait(source.get_token());
         ASSERT_TRUE(request.has_value());

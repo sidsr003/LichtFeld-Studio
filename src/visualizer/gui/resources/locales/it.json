@@ -3199,13 +3199,12 @@
     "connections": "Collegamenti",
     "remove": "Rimuovi",
     "add": "Aggiungi collegamento",
-    "auto_rest": "Abbina automaticamente anche le altre clip",
     "skip": "Usa solo l’abbinamento automatico",
     "merge": "Unisci clip",
     "testing": "Verifica dei collegamenti…",
     "not_waiting": "Il tracciamento non è in attesa di collegamenti.",
     "all_linked": "Tutte le {count} clip sono collegate.",
-    "not_all_linked": "Gruppi collegati: {groups}. Non collegate: {alone}. Solo il primo gruppo viene posizionato a mano; collega gli altri a esso.",
+    "not_all_linked": "Gruppi collegati: {groups}. Non collegate: {alone}. Viene unito solo il primo gruppo; collega gli altri a esso.",
     "status_pending": "In attesa di verifica",
     "status_matched": "Buono: {inliers} corrispondenze su {matches} concordano",
     "status_weak": "Debole: {inliers} corrispondenze su {matches} concordano; dimensione ±{scale}%, angolo ±{rotation}°. Usa intervalli più lunghi o aggiungi un altro collegamento.",
@@ -3213,7 +3212,9 @@
     "status_no_matches": "I due intervalli non si somigliano.",
     "status_no_3d": "Nessun intervallo ha punti 3D. Scegli fotogrammi in cui la fotocamera si muove.",
     "status_no_fit": "{matches} corrispondenze, ma non concordano su una posizione. Controlla che entrambi gli intervalli mostrino lo stesso luogo.",
-    "status_no_scale": "Corrispondenze trovate, ma troppo poche per fissare dimensione e angolo. Usa intervalli più lunghi."
+    "status_no_scale": "Corrispondenze trovate, ma troppo poche per fissare dimensione e angolo. Usa intervalli più lunghi.",
+    "levelled": "Pavimenti mantenuti orizzontali (questi fotogrammi da soli avrebbero inclinato la clip di {tilt}°).",
+    "not_levelled": "In una clip non è chiaro dove sia il basso; l’inclinazione deriva solo da questi fotogrammi."
   },
   "histogram": {
     "title_eyebrow": "Analisi delle Gaussiane",

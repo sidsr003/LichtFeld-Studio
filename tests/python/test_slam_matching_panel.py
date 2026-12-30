@@ -26,14 +26,15 @@ class _Session:
     def manual_matching(self):
         return self.state
 
-    def request_manual_matching(self, connections, finish=False, auto_rest=True):
-        self.requests.append(([dict(c) for c in connections], finish, auto_rest))
+    def request_manual_matching(self, connections, finish=False):
+        self.requests.append(([dict(c) for c in connections], finish))
         if finish:
             self.state["waiting"] = False
             return
         self.state["results"] = [
             {**c, "status": self.statuses.get(c["id"], "matched"), "matches": 90, "inliers": 70,
-             "median_px": 1.0, "scale_uncertainty": 0.01, "rotation_uncertainty_deg": 0.3}
+             "median_px": 1.0, "scale_uncertainty": 0.01, "rotation_uncertainty_deg": 0.3,
+             "levelled": True, "tilt_deg": 6.0}
             for c in connections]
 
 
@@ -78,7 +79,7 @@ def test_marked_ranges_become_connections_until_every_clip_is_linked(panel):
     model.pick_frame(1, 4)  # a single frame is a range too
     model.add_connection()
     assert session.requests[-1] == ([{"id": 1, "clip_a": 0, "a_start": 2.0, "a_end": 6.0,
-                                     "clip_b": 1, "b_start": 4.0, "b_end": 4.0}], False, True)
+                                     "clip_b": 1, "b_start": 4.0, "b_end": 4.0}], False)
     model.poll()
     assert panel.linked_groups(3, model.connections, model.results) == [[0, 1], [2]]
 
@@ -89,10 +90,9 @@ def test_marked_ranges_become_connections_until_every_clip_is_linked(panel):
     _connect(model, 1, (0, 3), 2, (6, 9))
     assert panel.linked_groups(3, model.connections, model.results) == [[0, 1, 2]]
 
-    model.auto_rest = False
     model.merge()
-    connections, finish, auto_rest = session.requests[-1]
-    assert [c["id"] for c in connections] == [1, 3] and finish and not auto_rest
+    connections, finish = session.requests[-1]
+    assert [c["id"] for c in connections] == [1, 3] and finish
     assert not model.poll()
 
 

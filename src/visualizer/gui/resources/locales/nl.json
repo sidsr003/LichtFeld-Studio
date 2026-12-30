@@ -3186,13 +3186,12 @@
     "connections": "Verbindingen",
     "remove": "Verwijderen",
     "add": "Verbinding toevoegen",
-    "auto_rest": "Overige clips ook automatisch koppelen",
     "skip": "Alleen automatisch koppelen",
     "merge": "Clips samenvoegen",
     "testing": "Verbindingen testen…",
     "not_waiting": "Het tracken wacht niet op verbindingen.",
     "all_linked": "Alle {count} clips zijn verbonden.",
-    "not_all_linked": "Verbonden groepen: {groups}. Niet verbonden: {alone}. Alleen de eerste groep wordt handmatig geplaatst; verbind de andere daarmee.",
+    "not_all_linked": "Verbonden groepen: {groups}. Niet verbonden: {alone}. Alleen de eerste groep wordt samengevoegd; verbind de andere daarmee.",
     "status_pending": "Wacht op test",
     "status_matched": "Goed: {inliers} van {matches} overeenkomsten kloppen",
     "status_weak": "Zwak: {inliers} van {matches} overeenkomsten kloppen; grootte ±{scale}%, hoek ±{rotation}°. Gebruik langere bereiken of voeg nog een verbinding toe.",
@@ -3200,7 +3199,9 @@
     "status_no_matches": "De twee bereiken lijken niet op elkaar.",
     "status_no_3d": "Geen van beide bereiken heeft 3D-punten. Kies beelden waarin de camera beweegt.",
     "status_no_fit": "{matches} overeenkomsten, maar ze leveren geen gezamenlijke positie op. Controleer of beide bereiken dezelfde plek tonen.",
-    "status_no_scale": "Overeenkomsten gevonden, maar te weinig om grootte en hoek te bepalen. Gebruik langere bereiken."
+    "status_no_scale": "Overeenkomsten gevonden, maar te weinig om grootte en hoek te bepalen. Gebruik langere bereiken.",
+    "levelled": "Vloeren blijven waterpas (deze beelden alleen hadden de clip {tilt}° gekanteld).",
+    "not_levelled": "In één clip is onduidelijk waar onder is; de kanteling komt alleen uit deze beelden."
   },
   "histogram": {
     "title_eyebrow": "Analyse van Gaussische splats",

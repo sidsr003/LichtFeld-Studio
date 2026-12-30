@@ -78,7 +78,6 @@ class MatchingModel:
         self.next_id = 1
         self.sides = [None, None]  # clip index shown in strip A and strip B
         self.ranges = [None, None]  # [first, last] keyframe index; last is None after one click
-        self.auto_rest = True
         self.error = ""
 
     def attach(self, session):
@@ -162,7 +161,7 @@ class MatchingModel:
 
     def _request(self, connections, finish=False):
         try:
-            self.session.request_manual_matching(connections, finish=finish, auto_rest=self.auto_rest)
+            self.session.request_manual_matching(connections, finish=finish)
             self.error = ""
         except Exception as error:
             self.error = str(error)
@@ -191,7 +190,6 @@ class SlamMatchingPanel(Panel):
         model.bind_func("status", self._status)
         model.bind_func("has_status", lambda: bool(self._status()))
         model.bind_func("summary", self._summary)
-        model.bind_func("auto_rest", lambda: MODEL.auto_rest)
         model.bind_event("pick_node", lambda _h, _e, args: self._act(MODEL.pick_clip, args))
         model.bind_event("pick_a", lambda _h, _e, args: self._act(lambda i: MODEL.pick_frame(0, i), args))
         model.bind_event("pick_b", lambda _h, _e, args: self._act(lambda i: MODEL.pick_frame(1, i), args))
@@ -199,7 +197,6 @@ class SlamMatchingPanel(Panel):
         model.bind_event("add", lambda _h, _e, _a: self._do(MODEL.add_connection))
         model.bind_event("merge", lambda _h, _e, _a: self._do(MODEL.merge))
         model.bind_event("skip", lambda _h, _e, _a: self._do(lambda: MODEL.merge(False)))
-        model.bind_event("toggle_auto_rest", lambda _h, _e, _a: self._do(self._toggle_auto_rest))
         self._handle = model.get_handle()
 
     def on_mount(self, doc):
@@ -228,7 +225,7 @@ class SlamMatchingPanel(Panel):
         lists = {"nodes": self._nodes(), "edges": self._edges(), "frames_a": self._frames(0),
                  "frames_b": self._frames(1), "connections": self._connections()}
         signature = (lists, self._side_title(0), self._side_title(1), MODEL.can_add(), MODEL.busy,
-                     MODEL.waiting, self._status(), self._summary(), MODEL.auto_rest)
+                     MODEL.waiting, self._status(), self._summary())
         if signature == self._signature:
             return False
         self._signature = signature
@@ -237,9 +234,6 @@ class SlamMatchingPanel(Panel):
                 self._handle.update_record_list(name, records)
             self._handle.dirty_all()
         return True
-
-    def _toggle_auto_rest(self):
-        MODEL.auto_rest = not MODEL.auto_rest
 
     def _usable(self):
         return [c for c in MODEL.connections if MODEL.results.get(c["id"], {}).get("status") in _USABLE]
@@ -327,6 +321,9 @@ class SlamMatchingPanel(Panel):
                 inliers=result["inliers"] if result else 0, matches=result["matches"] if result else 0,
                 scale=f"{100 * result['scale_uncertainty']:.1f}" if result else "0",
                 rotation=f"{result['rotation_uncertainty_deg']:.1f}" if result else "0")
+            if status in _USABLE:
+                detail += " " + (lf.ui.tr("slam_matching.levelled").format(tilt=f"{result['tilt_deg']:.1f}")
+                                 if result["levelled"] else lf.ui.tr("slam_matching.not_levelled"))
             text = (f"{c['clip_a'] + 1}: {clock(c['a_start'])}–{clock(c['a_end'])}   ↔   "
                     f"{c['clip_b'] + 1}: {clock(c['b_start'])}–{clock(c['b_end'])}")
             records.append({"id": str(c["id"]), "text": text, "detail": detail,

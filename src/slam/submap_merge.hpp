@@ -145,7 +145,6 @@ namespace lfs::slam {
         std::vector<std::optional<engine::Sim3>> world_from_submap;
         std::vector<uint32_t> order;
         std::vector<ManualSeam> seams;
-        bool auto_rest = true; // try automatic matching for submaps without a placement
 
         [[nodiscard]] bool places(const size_t submap) const {
             return submap < world_from_submap.size() && world_from_submap[submap].has_value();

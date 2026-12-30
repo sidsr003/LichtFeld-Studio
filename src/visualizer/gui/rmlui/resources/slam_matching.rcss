@@ -37,5 +37,4 @@ p { display: block; margin-bottom: 6dp; word-break: break-word; }
 .sm-actions { display: flex; flex: 0 0 auto; align-items: center; }
 .sm-actions button { margin-right: 8dp; }
 .sm-status { flex: 1 1 0; margin-right: 8dp; }
-.sm-toggle { margin-left: auto; margin-right: 10dp; padding: 4dp 8dp; border: 1dp #8a8f98; cursor: pointer; }
-.sm-toggle.is-on { border-color: #3fb950; background-color: #3fb95030; }
+.sm-spacer { margin-left: auto; }

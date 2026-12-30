@@ -3198,13 +3198,12 @@
     "connections": "Connections",
     "remove": "Remove",
     "add": "Add connection",
-    "auto_rest": "Also match other clips automatically",
     "skip": "Use automatic matching only",
     "merge": "Merge clips",
     "testing": "Testing connections…",
     "not_waiting": "Tracking is not waiting for connections.",
     "all_linked": "All {count} clips are linked.",
-    "not_all_linked": "Linked groups: {groups}. Not linked: {alone}. Only the first group is placed by hand; link the others to it.",
+    "not_all_linked": "Linked groups: {groups}. Not linked: {alone}. Only the first group is merged; link the others to it.",
     "status_pending": "Waiting to be tested",
     "status_matched": "Good: {inliers} of {matches} matches agree",
     "status_weak": "Weak: {inliers} of {matches} matches agree; size ±{scale}%, angle ±{rotation}°. Use longer ranges or add another connection.",
@@ -3212,7 +3211,9 @@
     "status_no_matches": "The two ranges do not look alike.",
     "status_no_3d": "Neither range has 3D points. Choose frames where the camera moves.",
     "status_no_fit": "{matches} matches, but they do not agree on one position. Check that both ranges show the same place.",
-    "status_no_scale": "Matches found, but too few to fix size and angle. Use longer ranges."
+    "status_no_scale": "Matches found, but too few to fix size and angle. Use longer ranges.",
+    "levelled": "Floors kept level (these frames alone would have tilted the clip {tilt}°).",
+    "not_levelled": "Down is unclear in one clip, so tilt comes from these frames alone."
   },
   "histogram": {
     "title_eyebrow": "Gaussian Analysis",

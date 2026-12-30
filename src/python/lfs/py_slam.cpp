@@ -564,6 +564,8 @@ namespace lfs::python {
                         item["median_px"] = entry.median_px;
                         item["scale_uncertainty"] = entry.scale_uncertainty;
                         item["rotation_uncertainty_deg"] = entry.rotation_uncertainty_deg;
+                        item["levelled"] = entry.levelled;
+                        item["tilt_deg"] = entry.tilt_deg;
                         item["clip_a"] = entry.connection.clip_a;
                         item["a_start"] = entry.connection.a_start;
                         item["a_end"] = entry.connection.a_end;
@@ -574,10 +576,9 @@ namespace lfs::python {
                     }
                     result["results"] = std::move(results);
                     return result; }, "Clips and tested connections while manual clip matching is active, else None")
-            .def("request_manual_matching", [](slam::Session& session, const std::vector<nb::dict>& connections, const bool finish, const bool auto_rest) {
+            .def("request_manual_matching", [](slam::Session& session, const std::vector<nb::dict>& connections, const bool finish) {
                     slam::ManualRequest request;
                     request.finish = finish;
-                    request.auto_rest = auto_rest;
                     for (const auto& item : connections) {
                         slam::ManualConnection connection;
                         connection.id = nb::cast<uint32_t>(item["id"]);
@@ -589,7 +590,7 @@ namespace lfs::python {
                         connection.b_end = nb::cast<double>(item["b_end"]);
                         request.connections.push_back(connection);
                     }
-                    session.requestManualMatching(std::move(request)); }, nb::arg("connections"), nb::arg("finish") = false, nb::arg("auto_rest") = true, "Test clip connections, or with finish=True join the clips with them and continue")
+                    session.requestManualMatching(std::move(request)); }, nb::arg("connections"), nb::arg("finish") = false, "Test clip connections, or with finish=True join the clips with them and continue")
             .def("gravity_alignment", [](const slam::Session& session) {
                 const auto snapshot = session.snapshot();
                 const auto& g = snapshot->gravity_alignment;

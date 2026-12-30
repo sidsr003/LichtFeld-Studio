@@ -20,13 +20,21 @@ namespace lfs::slam {
         std::vector<uint32_t> keyframes_b;
     };
 
-    // Matches the keyframes of the two time ranges against each other and aligns the two maps.
-    [[nodiscard]] SolvedConnection solveManualConnection(const ManualConnection& connection,
-                                                         std::span<const TrackedSubmap> submaps);
+    // Gravity in a submap's coordinates, if it can be told reliably from its cameras and points.
+    [[nodiscard]] std::optional<Eigen::Vector3d> estimateSubmapDown(const TrackedSubmap& submap);
 
-    // Turns the usable connections into a placement for the merge. Null if none is usable.
-    [[nodiscard]] std::shared_ptr<const ManualPlan> planManualMerge(std::span<const SolvedConnection> solved,
-                                                                    size_t submap_count, bool auto_rest);
+    // Matches the keyframes of the two time ranges against each other and aligns the two maps.
+    // `down` holds gravity for each submap, where it could be estimated.
+    [[nodiscard]] SolvedConnection solveManualConnection(const ManualConnection& connection,
+                                                         std::span<const TrackedSubmap> submaps,
+                                                         std::span<const std::optional<Eigen::Vector3d>> down);
+
+    // Turns the usable connections into one rigid placement per clip: further matches are searched
+    // among everything the roughly placed clips both see, and the placement is solved again with
+    // them. Null if no connection is usable.
+    [[nodiscard]] std::shared_ptr<const ManualPlan> planManualMerge(
+        std::span<const SolvedConnection> solved, std::span<const TrackedSubmap> submaps,
+        std::span<const std::optional<Eigen::Vector3d>> down, std::stop_token stop);
 
     // Lists each submap's keyframes with an image for each. Thumbnails are written to
     // `thumbnail_directory` for keyframes that have no saved camera image.

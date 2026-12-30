@@ -3198,13 +3198,12 @@
     "connections": "Bağlantılar",
     "remove": "Kaldır",
     "add": "Bağlantı ekle",
-    "auto_rest": "Diğer klipleri de otomatik eşleştir",
     "skip": "Yalnızca otomatik eşleştirme",
     "merge": "Klipleri birleştir",
     "testing": "Bağlantılar sınanıyor…",
     "not_waiting": "Takip bağlantı beklemiyor.",
     "all_linked": "{count} klibin tümü bağlı.",
-    "not_all_linked": "Bağlı gruplar: {groups}. Bağlı olmayan: {alone}. Yalnızca ilk grup elle yerleştirilir; diğerlerini ona bağlayın.",
+    "not_all_linked": "Bağlı gruplar: {groups}. Bağlı olmayan: {alone}. Yalnızca ilk grup birleştirilir; diğerlerini ona bağlayın.",
     "status_pending": "Sınanmayı bekliyor",
     "status_matched": "İyi: {matches} eşleşmenin {inliers} tanesi uyumlu",
     "status_weak": "Zayıf: {matches} eşleşmenin {inliers} tanesi uyumlu; boyut ±%{scale}, açı ±{rotation}°. Daha uzun aralıklar kullanın veya bir bağlantı daha ekleyin.",
@@ -3212,7 +3211,9 @@
     "status_no_matches": "İki aralık birbirine benzemiyor.",
     "status_no_3d": "İki aralıkta da 3B nokta yok. Kameranın hareket ettiği kareleri seçin.",
     "status_no_fit": "{matches} eşleşme var ama tek bir konumda uyuşmuyor. İki aralığın aynı yeri gösterdiğini kontrol edin.",
-    "status_no_scale": "Eşleşme var ama boyut ve açıyı belirlemek için çok az. Daha uzun aralıklar kullanın."
+    "status_no_scale": "Eşleşme var ama boyut ve açıyı belirlemek için çok az. Daha uzun aralıklar kullanın.",
+    "levelled": "Zeminler düz tutuldu (yalnızca bu kareler klibi {tilt}° eğerdi).",
+    "not_levelled": "Bir klipte aşağı yön belirsiz; eğim yalnızca bu karelerden geliyor."
   },
   "histogram": {
     "title_eyebrow": "Gaussian analizi",

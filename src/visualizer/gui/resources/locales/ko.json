@@ -3186,13 +3186,12 @@
     "connections": "연결",
     "remove": "삭제",
     "add": "연결 추가",
-    "auto_rest": "나머지 클립은 자동으로 연결",
     "skip": "자동 연결만 사용",
     "merge": "클립 병합",
     "testing": "연결 확인 중…",
     "not_waiting": "추적이 연결 입력을 기다리고 있지 않습니다.",
     "all_linked": "클립 {count}개가 모두 연결되었습니다.",
-    "not_all_linked": "연결된 그룹: {groups}. 연결 안 됨: {alone}. 첫 번째 그룹만 직접 배치됩니다. 나머지를 이 그룹에 연결하세요.",
+    "not_all_linked": "연결된 그룹: {groups}. 연결 안 됨: {alone}. 첫 번째 그룹만 병합됩니다. 나머지를 이 그룹에 연결하세요.",
     "status_pending": "확인 대기",
     "status_matched": "좋음: 대응점 {matches}개 중 {inliers}개 일치",
     "status_weak": "약함: 대응점 {matches}개 중 {inliers}개 일치, 크기 ±{scale}%, 각도 ±{rotation}°. 더 긴 구간을 쓰거나 연결을 추가하세요.",
@@ -3200,7 +3199,9 @@
     "status_no_matches": "두 구간이 비슷해 보이지 않습니다.",
     "status_no_3d": "두 구간 모두 3D 점이 없습니다. 카메라가 움직이는 프레임을 고르세요.",
     "status_no_fit": "대응점은 {matches}개지만 하나의 위치로 맞지 않습니다. 두 구간이 같은 장소인지 확인하세요.",
-    "status_no_scale": "대응점은 있지만 크기와 각도를 정하기에 부족합니다. 더 긴 구간을 사용하세요."
+    "status_no_scale": "대응점은 있지만 크기와 각도를 정하기에 부족합니다. 더 긴 구간을 사용하세요.",
+    "levelled": "바닥을 수평으로 유지합니다(이 프레임만 사용했다면 클립이 {tilt}° 기울었습니다).",
+    "not_levelled": "한 클립에서 아래 방향이 불분명하여 기울기는 이 프레임만으로 정해집니다."
   },
   "histogram": {
     "title_eyebrow": "가우시안 분석",

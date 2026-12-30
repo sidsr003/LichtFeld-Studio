@@ -44,7 +44,7 @@
     <div class="sm-actions">
       <button class="btn btn--primary" data-attrif-disabled="!can_add" data-event-click="add">@tr:slam_matching.add</button>
       <span class="sm-status" data-if="has_status">{{status}}</span>
-      <span class="sm-toggle" data-class-is-on="auto_rest" data-event-click="toggle_auto_rest">@tr:slam_matching.auto_rest</span>
+      <span class="sm-spacer"></span>
       <button class="btn btn--secondary" data-attrif-disabled="!waiting" data-event-click="skip">@tr:slam_matching.skip</button>
       <button class="btn btn--primary" data-attrif-disabled="!can_merge" data-event-click="merge">@tr:slam_matching.merge</button>
     </div>

@@ -3186,13 +3186,12 @@
     "connections": "连接",
     "remove": "删除",
     "add": "添加连接",
-    "auto_rest": "其余片段也自动匹配",
     "skip": "仅使用自动匹配",
     "merge": "合并片段",
     "testing": "正在测试连接…",
     "not_waiting": "跟踪当前未在等待连接。",
     "all_linked": "全部 {count} 个片段已连通。",
-    "not_all_linked": "已连通分组：{groups}。未连接：{alone}。只有第一组按手动连接放置，请将其他片段连到该组。",
+    "not_all_linked": "已连通分组：{groups}。未连接：{alone}。只合并第一组，请将其他片段连到该组。",
     "status_pending": "等待测试",
     "status_matched": "良好：{matches} 个匹配中有 {inliers} 个一致",
     "status_weak": "较弱：{matches} 个匹配中有 {inliers} 个一致；尺度 ±{scale}%，角度 ±{rotation}°。请使用更长的范围或再添加一个连接。",
@@ -3200,7 +3199,9 @@
     "status_no_matches": "两个范围看起来不相似。",
     "status_no_3d": "两个范围都没有三维点。请选择相机在移动的帧。",
     "status_no_fit": "有 {matches} 个匹配，但无法得出一致的位置。请确认两个范围显示的是同一地点。",
-    "status_no_scale": "找到了匹配，但数量不足以确定尺度和角度。请使用更长的范围。"
+    "status_no_scale": "找到了匹配，但数量不足以确定尺度和角度。请使用更长的范围。",
+    "levelled": "地面保持水平（仅凭这些帧会使片段倾斜 {tilt}°）。",
+    "not_levelled": "某个片段无法确定向下方向，倾斜仅由这些帧决定。"
   },
   "histogram": {
     "title_eyebrow": "高斯分析",

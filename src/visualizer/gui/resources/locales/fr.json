@@ -3186,13 +3186,12 @@
     "connections": "Liaisons",
     "remove": "Retirer",
     "add": "Ajouter la liaison",
-    "auto_rest": "Associer aussi les autres clips automatiquement",
     "skip": "Association automatique uniquement",
     "merge": "Fusionner les clips",
     "testing": "Test des liaisons…",
     "not_waiting": "Le suivi n’attend pas de liaisons.",
     "all_linked": "Les {count} clips sont reliés.",
-    "not_all_linked": "Groupes reliés : {groups}. Non reliés : {alone}. Seul le premier groupe est placé à la main ; reliez-y les autres.",
+    "not_all_linked": "Groupes reliés : {groups}. Non reliés : {alone}. Seul le premier groupe est fusionné ; reliez-y les autres.",
     "status_pending": "En attente de test",
     "status_matched": "Bonne : {inliers} correspondances sur {matches} concordent",
     "status_weak": "Faible : {inliers} correspondances sur {matches} concordent ; taille ±{scale} %, angle ±{rotation}°. Prenez des plages plus longues ou ajoutez une autre liaison.",
@@ -3200,7 +3199,9 @@
     "status_no_matches": "Les deux plages ne se ressemblent pas.",
     "status_no_3d": "Aucune plage n’a de points 3D. Choisissez des images où la caméra se déplace.",
     "status_no_fit": "{matches} correspondances, mais elles ne concordent pas sur une position. Vérifiez que les deux plages montrent le même endroit.",
-    "status_no_scale": "Des correspondances, mais trop peu pour fixer la taille et l’angle. Prenez des plages plus longues."
+    "status_no_scale": "Des correspondances, mais trop peu pour fixer la taille et l’angle. Prenez des plages plus longues.",
+    "levelled": "Sols maintenus à plat (ces images seules auraient incliné le clip de {tilt}°).",
+    "not_levelled": "Le bas est incertain dans un clip ; l’inclinaison vient uniquement de ces images."
   },
   "histogram": {
     "title_eyebrow": "Analyse des gaussiennes",

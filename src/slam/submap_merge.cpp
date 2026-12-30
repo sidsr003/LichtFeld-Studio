@@ -2677,6 +2677,38 @@ namespace lfs::slam {
     }
 
     namespace {
+        // Points seen by more than one clip move to where their rays meet. Cameras do not move.
+        size_t reconcileSharedLandmarks(engine::SlamMap& map) {
+            std::lock_guard lock(map.mutex);
+            size_t moved = 0;
+            std::vector<manual::Ray> rays;
+            for (const auto& [id, landmark] : map.landmarks) {
+                if (!landmark || landmark->erased)
+                    continue;
+                rays.clear();
+                std::optional<uint32_t> first_clip;
+                bool shared = false;
+                for (const auto& [kf_id, index] : landmark->observations) {
+                    const auto kf = map.getKeyframe(kf_id);
+                    if (!kf || kf->erased || index >= kf->observations.size())
+                        continue;
+                    shared |= first_clip && *first_clip != kf->clip_id;
+                    first_clip = kf->clip_id;
+                    const auto& observation = kf->observations[index];
+                    rays.push_back({kf->pose_cw.inverse() * observation.rig_origin,
+                                    kf->pose_cw.R.transpose() * observation.bearing_sensor.normalized()});
+                }
+                if (!shared)
+                    continue;
+                if (const auto point = manual::reconcilePoint(rays, landmark->position)) {
+                    landmark->position = *point;
+                    map.updateLandmarkGeometry(*landmark);
+                    ++moved;
+                }
+            }
+            return moved;
+        }
+
         SubmapMergeReport mergeSubmapsImpl(
             engine::SlamMap& target_map,
             engine::CameraModel& target_camera,
@@ -2759,7 +2791,7 @@ namespace lfs::slam {
                     if (hand_placed) {
                         if (si != next_manual)
                             continue;
-                    } else if (manual && (next_manual != SIZE_MAX || !manual->auto_rest)) {
+                    } else if (manual) {
                         continue;
                     }
 
@@ -3411,7 +3443,7 @@ namespace lfs::slam {
             // disconnected submaps into coherent secondary clusters and refining auto-estimated
             // intrinsics on both sides unlocks cluster-to-cluster pooled multi-pair alignment.
             if (allow_cluster_rescue && !disconnected_indices.empty() && report.submaps_merged > 0 &&
-                !(manual && !manual->auto_rest) && !stop.stop_requested()) {
+                !manual && !stop.stop_requested()) {
                 const bool target_has_auto = hasUnrefinedAutoMonoCamera(target_camera);
                 if (disconnected_indices.size() >= 2 || (options.run_global_ba && target_has_auto)) {
                     const double pre_ba_budget = std::min(2.5, 0.15 * options.global_ba_budget_seconds);
@@ -3460,7 +3492,6 @@ namespace lfs::slam {
                         cluster.map = std::make_unique<engine::SlamMap>();
 
                         SubmapMergeOptions c_opts = options;
-                        c_opts.manual = nullptr; // its indices refer to the full list of submaps
                         c_opts.run_global_ba = options.run_global_ba && pre_ba_budget > 0.25 && pool.size() >= 2 &&
                                                hasUnrefinedAutoMonoCamera(cluster.camera);
                         c_opts.global_ba_budget_seconds = pre_ba_budget;
@@ -3494,7 +3525,6 @@ namespace lfs::slam {
 
                     if (!secondary_clusters.empty() && !stop.stop_requested()) {
                         SubmapMergeOptions bridge_opts = options;
-                        bridge_opts.manual = nullptr;
                         bridge_opts.run_global_ba = false;
                         std::vector<uint8_t> bridged_flags;
                         const auto bridge_rep = mergeSubmapsImpl(
@@ -3533,8 +3563,14 @@ namespace lfs::slam {
                 }
             }
 
+            // Hand-placed clips stay rigid, so only the points they share are adjusted.
+            if (manual && report.submaps_merged > 1) {
+                const size_t moved = reconcileSharedLandmarks(target_map);
+                LOG_INFO("Manual clip matching: {} shared points reconciled, cameras unchanged", moved);
+            }
+
             // 5. Joint multi-pass Global BA and cross-submap covisibility enrichment across the unified map.
-            if (options.run_global_ba && report.submaps_merged > 0 && !stop.stop_requested()) {
+            if (options.run_global_ba && !manual && report.submaps_merged > 0 && !stop.stop_requested()) {
                 const size_t total_merged_kfs = [&] {
                     std::lock_guard lock(target_map.mutex);
                     return target_map.numKeyframes();
@@ -5137,7 +5173,9 @@ namespace lfs::slam {
                             st.state = SubmapWorkerState::Merging;
                     }
                 }
-                emit_status_snapshot(std::format("Merging {} submaps & running Global BA…", chunks.size()));
+                emit_status_snapshot(live->manual_mailbox
+                                         ? std::format("Preparing {} clips for matching…", chunks.size())
+                                         : std::format("Merging {} submaps & running Global BA…", chunks.size()));
             }
             SubmapMergeOptions mopts;
             mopts.min_place_score = 0.12f;
