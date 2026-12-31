@@ -59,6 +59,7 @@ tests/data/nn/*
 !tools/nn_export/export_da3_weights.py
 !tools/nn_export/export_anycalib_weights.py
 !tools/nn_export/lfw.py
+!walkthrough/*.py
 .venv/
 *.png
 !src/**/assets/**/*.png

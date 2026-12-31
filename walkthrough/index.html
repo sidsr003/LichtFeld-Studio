@@ -1,0 +1,39 @@
+<!doctype html>
+<!-- SPDX-FileCopyrightText: 2026 LichtFeld Studio Authors -->
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Home walkthrough</title>
+  <style>
+    body { margin: 0; overflow: hidden; background: #000; color: #eee; font: 14px system-ui, sans-serif; }
+    canvas { display: block; }
+    #panel { position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%); width: 340px;
+             padding: 24px; border-radius: 8px; background: #222; }
+    #panel[hidden] { display: none; }
+    label { display: block; margin-bottom: 16px; }
+    input { display: block; margin-top: 6px; }
+    #message { color: #fc6; }
+    #help { position: fixed; bottom: 8px; left: 8px; opacity: 0.7; text-shadow: 0 0 3px #000; }
+  </style>
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.180.0/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.180.0/examples/jsm/",
+        "@sparkjsdev/spark": "https://cdn.jsdelivr.net/npm/@sparkjsdev/spark@2.5.0/dist/spark.module.js"
+      }
+    }
+  </script>
+</head>
+<body>
+  <div id="panel">
+    <label>Gaussian splat (.ply, Z up)<input type="file" id="ply" accept=".ply"></label>
+    <label>Camera paths (camera_paths.json)<input type="file" id="paths" accept=".json"></label>
+    <button id="start" disabled>Start walkthrough</button>
+    <p id="message"></p>
+  </div>
+  <div id="help">&uarr; &darr; walk &nbsp; &larr; &rarr; turn &nbsp; P show paths</div>
+  <script type="module" src="viewer.js"></script>
+</body>
+</html>
