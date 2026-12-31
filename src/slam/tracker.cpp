@@ -3135,6 +3135,31 @@ namespace lfs::slam {
         impl_->publishMonoSnapshot(state, true);
     }
 
+    std::optional<Calibration> Tracker::calibrationNear(const uint32_t clip_id, const double local_time) const {
+        return impl_->engine->calibrationNear(clip_id, local_time);
+    }
+
+    void Tracker::refine(Snapshot& state, const std::function<void()>& publish) {
+        state.phase = SlamPhase::Refining;
+        state.state = "Refining";
+        state.message = "Refining the map before the next video";
+        publish();
+        const auto ba = impl_->engine->refine(
+            [&] {
+                impl_->publishMonoSnapshot(state, false);
+                publish();
+            },
+            [&](const std::string_view stage) {
+                state.message = std::string(stage);
+                publish();
+            });
+        // The frontend keeps its own copy of the intrinsics, which may just have moved.
+        impl_->camera = impl_->engine->camera();
+        LOG_INFO("Between videos: map refined ({} iterations, cost {:.1f} -> {:.1f})", ba.iterations,
+                 ba.initial_cost, ba.final_cost);
+        impl_->publishMonoSnapshot(state, true);
+    }
+
     void Tracker::publishSnapshot(Snapshot& state, bool force_bulk) {
         impl_->publishMonoSnapshot(state, force_bulk);
     }

@@ -37,7 +37,9 @@ The **Capture Home** tab builds a single map from several videos.
 
 The new video's first frames are matched only against what was seen around the chosen moment, and tracking then carries on in the same map, so position, scale and tilt come from that map. Start each video looking at what the chosen view shows, from about the same spot. Frames before the video is located are not used.
 
-**Refine whole house at the end** is on by default. It is LichtFeld's usual finishing pass: more matching between overlapping views, loop closing and global bundle adjustment. Turning it off skips all of that, so rooms stay as they were tracked, usually less accurately.
+**Refine after every video** is on by default. After each video, and at the end, it runs LichtFeld's usual finishing pass: more matching between overlapping views, loop closing and global bundle adjustment. The next video is then matched against the refined map. Turning it off skips all of that, so rooms stay as they were tracked, usually less accurately.
+
+A new video shot with the same camera and lens reuses that lens's refined calibration. If a video is not joining, the log lines starting `SLAM clip … not located yet` say whether too few features matched or the matches did not fit one pose.
 
 ## Multi-Camera Rig Calibration JSON
 

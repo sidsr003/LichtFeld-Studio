@@ -1304,18 +1304,56 @@ namespace lfs::slam::engine {
         LOG_INFO("SLAM clip {} continues from {:.1f}s of clip {}", current_clip_id_, local_time, clip_id);
     }
 
+    std::optional<Calibration> SlamEngine::calibrationNear(const uint32_t clip_id, const double local_time) const {
+        if (camera_.isRig())
+            return std::nullopt;
+        std::lock_guard lock(map_.mutex);
+        std::shared_ptr<Keyframe> nearest;
+        for (const uint32_t id : map_.keyframe_order) {
+            const auto kf = map_.getKeyframe(id);
+            if (kf && !kf->erased && kf->clip_id == clip_id &&
+                (!nearest || std::abs(kf->source_local_timestamp - local_time) <
+                                 std::abs(nearest->source_local_timestamp - local_time)))
+                nearest = kf;
+        }
+        if (!nearest)
+            return std::nullopt;
+        return camera_.monoCalibration(nearest->mono_camera_index);
+    }
+
+    BaStats SlamEngine::refine(const std::function<void()>& on_progress,
+                               const std::function<void(std::string_view)>& on_stage) {
+        interim_finish_ = true;
+        const BaStats stats = finish(on_progress, {}, {}, on_stage);
+        interim_finish_ = false;
+        startWorkers();
+        return stats;
+    }
+
     SlamEngine::SlamEngine(const CameraModel& camera, EngineConfig config, std::stop_token stop)
         : camera_(camera), config_(config), stop_(stop), initializer_(camera), submap_initializer_(camera) {
         initEligibleStereoPairs();
-        if (!config_.deterministic_ordered_mapping) {
-            mapper_thread_ = std::jthread([this] { mappingLoop(); });
-            if (config_.enable_loop_closure)
-                loop_thread_ = std::jthread([this] { loopLoop(); });
-        }
+        startWorkers();
     }
 
     SlamEngine::~SlamEngine() {
         stopWorkers();
+    }
+
+    void SlamEngine::startWorkers() {
+        if (config_.deterministic_ordered_mapping)
+            return;
+        {
+            std::lock_guard lock(map_queue_mutex_);
+            mapper_stop_ = false;
+        }
+        {
+            std::lock_guard lock(loop_queue_mutex_);
+            loop_stop_ = false;
+        }
+        mapper_thread_ = std::jthread([this] { mappingLoop(); });
+        if (config_.enable_loop_closure)
+            loop_thread_ = std::jthread([this] { loopLoop(); });
     }
 
     void SlamEngine::initEligibleStereoPairs() {
@@ -5112,9 +5150,12 @@ namespace lfs::slam::engine {
                             frame.motion.source && frame.motion.source == live_vi.imu_src;
         const Eigen::Vector3d vi_bg = use_vi ? live_vi.gyro_bias : Eigen::Vector3d::Zero();
         const double vi_shift = use_vi ? live_vi.timeshift_s : 0.0;
+        size_t best_matches = 0, best_inliers = 0;
+        double best_rmse = 0.0;
 
         for (size_t k = 0; k < batch.size(); ++k) {
             const auto& matches = batch[k];
+            best_matches = std::max(best_matches, matches.size());
             if (matches.size() < min_reloc_matches)
                 continue;
             const auto& cd = cand_data[k];
@@ -5140,6 +5181,10 @@ namespace lfs::slam::engine {
                 pose_obs.push_back({pnp_obs[i].world, obs.pixel, obs.sensor, iv, !pnp.inliers[i]});
             }
             const auto opt = optimizePoseOnly(camera_, pnp.pose_cw, pose_obs, std::nullopt, 10);
+            if (opt.inliers > best_inliers) {
+                best_inliers = opt.inliers;
+                best_rmse = opt.rmse_px;
+            }
             bool spread_ok = true;
             if (!cd.is_recent && opt.inliers >= 10) {
                 double sx = 0.0, sy = 0.0, sxx = 0.0, syy = 0.0;
@@ -5220,8 +5265,16 @@ namespace lfs::slam::engine {
         } else if (best_recent.valid) {
             chosen = &best_recent;
         }
-        if (!chosen)
+        if (!chosen) {
+            // Says why a house video is not joining: too little alike, or a pose that does not fit.
+            if (clip_anchor_ && clip_reloc_active_ && processed_frames_.load() % 30 == 0) {
+                LOG_INFO("SLAM clip {} not located yet: {} views searched, best had {} feature matches "
+                         "(needs {}), {} agreeing on a pose (needs 16) at {:.1f}px (needs under 2.2)",
+                         current_clip_id_, cand_data.size(), best_matches, min_reloc_matches, best_inliers,
+                         best_rmse);
+            }
             return false;
+        }
 
         std::fill(frame.landmark_ids.begin(), frame.landmark_ids.end(), 0);
         for (const auto& [obs_idx, lm_id] : chosen->obs_lms)
@@ -16593,7 +16646,7 @@ namespace lfs::slam::engine {
             // Automatic rolling-shutter calibration & in-place rotational deskewing.
             // Uses calm-keyframe landmarks projected into fast-rotating keyframes with pose-only
             // re-centering so landmark triangulation and per-KF rotation cannot absorb rolling-shutter shear.
-            if (run_rs_calib && !vi_state.deskewed) {
+            if (run_rs_calib && !vi_state.deskewed && !interim_finish_) {
                 std::unordered_map<uint32_t, Eigen::Vector3d> kf_omega_imu;
                 std::unordered_set<uint32_t> calm_kfs;
                 for (size_t ki = 0; ki < vi_kf_ptrs.size(); ++ki) {

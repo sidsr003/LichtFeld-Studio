@@ -252,6 +252,13 @@ namespace lfs::slam::engine {
         // moment, instead of anywhere in the map.
         void setClipAnchor(uint32_t clip_id, double local_time);
 
+        // The calibration behind the keyframe of `clip_id` nearest `local_time`, as refined so far.
+        [[nodiscard]] std::optional<Calibration> calibrationNear(uint32_t clip_id, double local_time) const;
+
+        // The finishing pass of finish() on the map as it stands, after which tracking can go on.
+        BaStats refine(const std::function<void()>& on_progress,
+                       const std::function<void(std::string_view)>& on_stage);
+
         struct HighResKeyframeRequest {
             uint32_t kf_id = 0;
             uint32_t clip_id = 0;
@@ -400,6 +407,8 @@ namespace lfs::slam::engine {
 
         // Stop background threads immediately.
         void stopWorkers();
+        void startWorkers();
+        bool interim_finish_ = false; // inside refine(): more video may follow
 
         [[nodiscard]] const CameraModel& camera() const { return camera_; }
         [[nodiscard]] SlamMap& map() { return map_; }

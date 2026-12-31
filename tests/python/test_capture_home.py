@@ -50,6 +50,7 @@ class _Session:
         pass
 
     def export_colmap(self, destination, max_points, selection, output_transform=None):
+        assert selection["enabled"]  # not every keyframe, as in Capture
         self.exports.append((destination, output_transform))
 
 
@@ -68,7 +69,12 @@ def app(monkeypatch):
                             PanelHeightMode=SimpleNamespace(FILL="fill"), PanelOption=SimpleNamespace())
     lf.get_scene = lambda: None
     lf.get_render_settings = lambda: None
+    state.params = SimpleNamespace(has_params=lambda: True, undistort=None, pose_opt=False)
+    lf.optimization_params = lambda: state.params
+    lf.MaskMode = SimpleNamespace(IGNORE="ignore", NONE="none")
+    lf.dataset_params = lambda: SimpleNamespace(data_path=state.loaded[-1] if state.loaded else "")
     lf.load_file = lambda path, **_options: state.loaded.append(path)
+    state.lf = lf
     monkeypatch.setitem(sys.modules, "lichtfeld", lf)
     monkeypatch.syspath_prepend(str(ROOT / "src" / "python"))
     for name in list(sys.modules):
@@ -115,6 +121,14 @@ def test_rooms_are_chained_from_chosen_moments_and_exported(app, tmp_path):
     model.poll()
     assert session.exports == [(str(tmp_path / "hall_house_2"), "level")]
     assert app.loaded == [str(tmp_path / "hall_house_2")]
+    assert app.params.pose_opt and app.params.undistort is False
+
+    # Once the cameras are in the scene, distorted lenses are undistorted for training.
+    app.lf.get_scene = lambda: SimpleNamespace(
+        get_active_cameras=lambda: ["camera"], has_active_distorted_cameras=lambda: True,
+        can_undistort_active_cameras=lambda: True, get_node=lambda _name: None)
+    model.poll()
+    assert app.params.undistort is True
 
 
 def test_a_video_that_will_not_open_can_be_chosen_again(app):

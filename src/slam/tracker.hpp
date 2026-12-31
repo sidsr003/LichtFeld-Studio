@@ -87,6 +87,10 @@ namespace lfs::slam {
         void setClipAnchor(uint32_t clip_id, double local_time);
         // Waits for background mapping and refreshes `state`, without ending the session.
         void settle(Snapshot& state, const std::function<void()>& publish);
+        // settle() preceded by the finishing pass over the map so far. Tracking can continue.
+        void refine(Snapshot& state, const std::function<void()>& publish);
+        // See SlamEngine::calibrationNear.
+        [[nodiscard]] std::optional<Calibration> calibrationNear(uint32_t clip_id, double local_time) const;
         void setApertureMasks(uint32_t clip_id, core::Tensor tracking_mask, core::Tensor native_mask);
         void process(const VideoFrame& frame, Snapshot& state,
                      const std::shared_ptr<PreparedSlamFeatures>& prepared = {});

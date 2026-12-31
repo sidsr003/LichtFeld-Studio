@@ -24,6 +24,9 @@ __lfs_panel_ids__ = ["lfs.capture_home"]
 MAX_THUMBNAILS = 150  # long videos are sampled
 FINAL_REFINE_SECONDS = 120.0
 _CLOUD_INTERVAL_S = 1.0
+# The frames the Capture tab puts in a dataset by default: sharp, well spread, about 2 per second.
+DATASET_FRAMES = {"enabled": True, "sharp_only": True, "min_sharpness_ratio": 0.8, "spatial_select": True,
+                  "max_overlap_pct": 70.0, "target_max_frames": 0, "target_export_fps": 2.0}
 
 
 def clock(seconds):
@@ -72,6 +75,7 @@ class HouseModel:
         self.requested_round = None
         self.export = None
         self.dataset = None
+        self.opening = False  # the exported dataset is loading
         self.error = ""
 
     @property
@@ -95,6 +99,7 @@ class HouseModel:
         if self.session is not None or not self.first_video:
             return
         kwargs = {"house": True, "fps": 30.0, "realtime": False, "save_camera_images": True,
+                  "color_transform": "auto",  # HDR and log footage, converted as in Capture
                   "no_dense": not self.dense, "bulk_publish_interval": 1.0,
                   "final_sparse_ba_budget_seconds": FINAL_REFINE_SECONDS if self.refine else 0.0}
         try:
@@ -123,6 +128,7 @@ class HouseModel:
                 self.requested_round = None
         self._show_cloud(state is not None)
         self._finish_export()
+        self._finish_opening()
 
     def _show_cloud(self, changed):
         now = time.monotonic()
@@ -207,7 +213,7 @@ class HouseModel:
         self.error = ""
         self.dataset = destination
         self.export = self._executor.submit(
-            self.session.export_colmap, str(destination), 4000000, None,
+            self.session.export_colmap, str(destination), 4000000, DATASET_FRAMES,
             output_transform=self.publisher.dataset_output_transform())
         self.export.add_done_callback(lambda _: lf.ui.request_redraw())
 
@@ -220,11 +226,35 @@ class HouseModel:
             settings = lf.get_render_settings()
             if settings is not None:
                 settings.point_cloud_mode = False
+            # The training settings the Capture tab applies, set before loading reads them.
+            params = lf.optimization_params()
+            if params and params.has_params():
+                masks = self.dataset / "masks"
+                params.mask_mode = (lf.MaskMode.IGNORE if masks.is_dir() and any(masks.iterdir())
+                                    else lf.MaskMode.NONE)
+                params.gut = False
+                params.undistort = False
+                params.pose_opt = True
             lf.load_file(str(self.dataset), is_dataset=True, min_track_length=0,
                          discard_changes=True, preserve_view=True)
+            self.opening = True
         except Exception as error:
             self.dataset = None
             self.error = str(error)
+
+    def _finish_opening(self):
+        """Settings that depend on the loaded cameras, once the dataset is in the scene."""
+        if not self.opening or Path(lf.dataset_params().data_path) != self.dataset:
+            return
+        scene = lf.get_scene()
+        if scene is None or not scene.get_active_cameras():
+            return
+        self.opening = False
+        params = lf.optimization_params()
+        if params and params.has_params():
+            params.undistort = scene.has_active_distorted_cameras() and scene.can_undistort_active_cameras()
+            if hasattr(params, "clear_auto_schedule_manual_override_and_reconcile"):
+                params.clear_auto_schedule_manual_override_and_reconcile()
 
 
 MODEL = HouseModel()

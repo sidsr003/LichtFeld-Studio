@@ -321,6 +321,13 @@ namespace lfs::slam {
         to.depth_dependency_version_failures = from.depth_dependency_version_failures;
     }
     namespace {
+        // Whether a video without a calibration of its own was evidently shot like an earlier one.
+        bool sameCamera(const Calibration& known, const Calibration& estimate) {
+            return estimate.isAutoEstimated() && known.width == estimate.width && known.height == estimate.height &&
+                   known.device_serial == estimate.device_serial && known.fx > 0.0 &&
+                   std::abs(estimate.fx / known.fx - 1.0) < 0.15; // another lens or zoom differs by more
+        }
+
         // The video list of a house session that is now waiting for its next video.
         std::shared_ptr<const HouseState> describeHouse(const Snapshot& state,
                                                         const std::vector<std::filesystem::path>& videos,
@@ -4423,6 +4430,7 @@ namespace lfs::slam {
                 const bool final_map_depth = options.ordered_offline_reconstruction && !options.realtime &&
                                              !metadata.vi_mcap && clip_paths.size() == 1;
                 uint64_t submitted_bulk = 0;
+                size_t refined_keyframes = 0; // of a house, when it was last refined
                 while (!stop.stop_requested()) {
                     waitWhilePaused(stop);
                     if (stop.stop_requested())
@@ -4438,6 +4446,12 @@ namespace lfs::slam {
                             const std::string error = house_error;
                             lock.unlock();
                             tracker.settle(state, [&] { publish(state); });
+                            // As for a finished capture, so that the next video is matched
+                            // against the refined map.
+                            if (options.final_sparse_ba_budget_seconds > 0.0 && state.keyframes != refined_keyframes) {
+                                tracker.refine(state, [&] { publish(state); });
+                                refined_keyframes = state.keyframes;
+                            }
                             state.house = describeHouse(state, clip_paths, error);
                             state.phase = SlamPhase::Tracking;
                             state.state = "Waiting";
@@ -4458,6 +4472,18 @@ namespace lfs::slam {
                     queue_condition.notify_all();
                     auto& frame = queued.frame;
                     if (queued.starts_new_clip) {
+                        // Shot like the video it joins: start from that lens as refined so far,
+                        // not from a fresh estimate that would make the join fail.
+                        if (queued.anchor && queued.clip_calibration) {
+                            if (const auto known = tracker.calibrationNear(queued.anchor->from_video,
+                                                                           queued.anchor->from_time);
+                                known && sameCamera(*known, *queued.clip_calibration)) {
+                                LOG_INFO("House video {} uses the lens of video {} (f={:.1f}px, own estimate {:.1f}px)",
+                                         queued.clip_id + 1, queued.anchor->from_video + 1, known->fx,
+                                         queued.clip_calibration->fx);
+                                queued.clip_calibration = *known;
+                            }
+                        }
                         tracker.beginNewClip(queued.clip_id,
                                              queued.clip_calibration ? &*queued.clip_calibration : nullptr,
                                              queued.clip_time_offset);
