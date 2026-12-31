@@ -4713,6 +4713,8 @@ namespace lfs::slam {
         report(DatasetExportPhase::Writing);
         std::vector<ColmapPoint3D> exported_points;
         const bool use_depth = canExportDepthPointCloud(state);
+        if (!use_depth && state.depth_points.is_valid() && state.depth_points.shape()[0] >= 1000)
+            LOG_WARN("Dense depth does not match the final map; writing the sparse points only");
         const core::Tensor& raw_points = use_depth ? state.depth_points : state.points;
         const core::Tensor& raw_colors = use_depth ? state.depth_colors : state.colors;
         const core::Tensor& raw_normals = use_depth ? state.depth_normals : core::Tensor{};

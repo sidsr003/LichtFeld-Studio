@@ -39,6 +39,8 @@ The new video's first frames are matched only against what was seen around the c
 
 **Refine after every video** is on by default. After each video, and at the end, it runs LichtFeld's usual finishing pass: more matching between overlapping views, loop closing and global bundle adjustment. The next video is then matched against the refined map. Turning it off skips all of that, so rooms stay as they were tracked, usually less accurately.
 
+Dense points are made after **Finish house**, in one pass over the final map, so only sparse points are shown while rooms are being added.
+
 A new video shot with the same camera and lens reuses that lens's refined calibration. If a video is not joining, the log lines starting `SLAM clip … not located yet` say whether too few features matched or the matches did not fit one pose.
 
 ## Multi-Camera Rig Calibration JSON

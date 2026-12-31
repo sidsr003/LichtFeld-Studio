@@ -56,12 +56,13 @@ class _Session:
 
 @pytest.fixture
 def app(monkeypatch):
-    state = SimpleNamespace(session=_Session(), loaded=[])
+    state = SimpleNamespace(session=_Session(), loaded=[], drawn=[])
     lf = ModuleType("lichtfeld")
     lf.slam = SimpleNamespace(
         Session=lambda: state.session,
         ScenePublisher=lambda: SimpleNamespace(
-            name="", set_transient=lambda _on: None, publish=lambda _session, _full: False,
+            name="", set_transient=lambda _on: None,
+            publish=lambda _session, _full: state.drawn.append(True) and False,
             dataset_output_transform=lambda: "level"))
     lf.ui = SimpleNamespace(tr=lambda key: STRINGS["capture_home"][key.split(".", 1)[1]],
                             request_redraw=lambda: None,
@@ -127,8 +128,10 @@ def test_rooms_are_chained_from_chosen_moments_and_exported(app, tmp_path):
     app.lf.get_scene = lambda: SimpleNamespace(
         get_active_cameras=lambda: ["camera"], has_active_distorted_cameras=lambda: True,
         can_undistort_active_cameras=lambda: True, get_node=lambda _name: None)
+    app.drawn.clear()
     model.poll()
     assert app.params.undistort is True
+    assert not app.drawn  # the live preview is not drawn over the opened dataset
 
 
 def test_a_video_that_will_not_open_can_be_chosen_again(app):

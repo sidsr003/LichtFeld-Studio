@@ -131,6 +131,8 @@ class HouseModel:
         self._finish_opening()
 
     def _show_cloud(self, changed):
+        if self.dataset is not None:
+            return  # the exported dataset replaces the live preview, which must not be drawn over it
         now = time.monotonic()
         full = now >= self.next_cloud or (changed and self.phase in ("waiting", "finished"))
         if full:

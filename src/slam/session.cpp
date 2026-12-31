@@ -4066,7 +4066,9 @@ namespace lfs::slam {
                     tracker.beginNewClip(static_cast<uint32_t>(start_clip_idx), nullptr, probed_offsets[start_clip_idx]);
                 }
                 std::unique_ptr<DepthWorker> depth;
-                if (!options.no_dense && !options.depth_weights.empty() && options.progressive_depth) {
+                // A house is refined again and again, which would throw live depth away. Its
+                // depth is made once, on the final map.
+                if (!options.house && !options.no_dense && !options.depth_weights.empty() && options.progressive_depth) {
                     state.state = "Loading depth";
                     state.message = "Loading depth estimation model";
                     state.depth_message = "Loading DA3METRIC-LARGE";
