@@ -3127,6 +3127,14 @@ namespace lfs::slam {
         impl_->engine->setClipAnchor(clip_id, local_time);
     }
 
+    void Tracker::searchForClipStart() {
+        impl_->engine->searchForClipStart();
+    }
+
+    std::optional<HouseJoin> Tracker::clipJoin(const uint32_t clip_id) const {
+        return impl_->engine->clipJoin(clip_id);
+    }
+
     void Tracker::settle(Snapshot& state, const std::function<void()>& publish) {
         impl_->engine->drainMapping([&] {
             impl_->publishMonoSnapshot(state, false);

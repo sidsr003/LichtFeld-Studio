@@ -6,8 +6,10 @@
 #include "engine/geometry.hpp"
 #include "engine/imu.hpp"
 #include "engine/initializer.hpp"
+#include "engine/join_gate.hpp"
 #include "engine/map.hpp"
 #include "engine/optimizer.hpp"
+#include <slam/house.hpp>
 
 #include <array>
 #include <atomic>
@@ -252,6 +254,13 @@ namespace lfs::slam::engine {
         // moment, instead of anywhere in the map.
         void setClipAnchor(uint32_t clip_id, double local_time);
 
+        // For a clip just begun whose start is not known: it is sought in the whole map, and
+        // accepted only once several frames agree (see JoinGate).
+        void searchForClipStart();
+
+        // Where a clip was found to continue the map, once that has held up.
+        [[nodiscard]] std::optional<HouseJoin> clipJoin(uint32_t clip_id) const;
+
         // The calibration behind the keyframe of `clip_id` nearest `local_time`, as refined so far.
         [[nodiscard]] std::optional<Calibration> calibrationNear(uint32_t clip_id, double local_time) const;
 
@@ -472,6 +481,8 @@ namespace lfs::slam::engine {
                            bool wide_gps_search = false);
         bool relocalize(FrameData& frame, TrackingMetrics& metrics, bool* matched_recent = nullptr,
                         uint32_t* matched_kf_id = nullptr);
+        // Puts a located frame of a clip_search_ to its JoinGate.
+        bool confirmClipStart(const FrameData& frame, uint32_t matched_kf_id);
         bool stepIsPlausible(const SE3& pose_cw, const SE3& predicted_cw, bool imu_rot,
                              const SE3* prev_pose_override = nullptr) const;
         void runEarlyMonoIntrinsicsCalibration();
@@ -613,6 +624,8 @@ namespace lfs::slam::engine {
         bool clip_started_empty_map_ = true;
         bool clip_reloc_active_ = false;
         std::optional<std::pair<uint32_t, double>> clip_anchor_;
+        std::optional<JoinGate> clip_search_; // set while the clip's start has to be found
+        std::map<uint32_t, HouseJoin> clip_joins_;
         bool probation_from_clip_reloc_ = false;
         double last_kf_time_ = -1.0;
         size_t frames_since_kf_ = 0;

@@ -8,11 +8,12 @@
 .ch-chip { margin: 0 6dp 4dp 0; padding: 4dp 8dp; border: 1dp #8a8f98; cursor: pointer; }
 .ch-chip.is-on { border-color: #3fb950; background-color: #3fb95030; }
 
-.ch-video { display: flex; align-items: center; margin-bottom: 4dp; padding: 4dp 6dp; border: 1dp #8a8f98; cursor: pointer; }
+.ch-video { display: flex; flex-wrap: wrap; align-items: center; margin-bottom: 4dp; padding: 4dp 6dp; border: 1dp #8a8f98; cursor: pointer; }
 .ch-video--selected { border-color: #1f6feb; background-color: #1f6feb40; }
 .ch-video--failed { border-color: #f85149; }
 .ch-video__name { flex: 1 1 0; min-width: 0; word-break: break-word; }
 .ch-video__detail { margin-left: 6dp; color: #9aa0a6; }
+.ch-video__join { width: 100%; color: #9aa0a6; }
 
 .ch-moments { display: flex; flex-wrap: wrap; height: 280dp; margin-bottom: 6dp; overflow: hidden auto; }
 .ch-moment { display: flex; flex-direction: column; width: 100dp; margin: 0 4dp 4dp 0; border: 2dp transparent; cursor: pointer; }

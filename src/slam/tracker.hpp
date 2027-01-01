@@ -85,6 +85,9 @@ namespace lfs::slam {
                              uint8_t rig_body_index = 0);
         // See SlamEngine::setClipAnchor. Call straight after beginNewClip.
         void setClipAnchor(uint32_t clip_id, double local_time);
+        // See SlamEngine::searchForClipStart and clipJoin.
+        void searchForClipStart();
+        [[nodiscard]] std::optional<HouseJoin> clipJoin(uint32_t clip_id) const;
         // Waits for background mapping and refreshes `state`, without ending the session.
         void settle(Snapshot& state, const std::function<void()>& publish);
         // settle() preceded by the finishing pass over the map so far. Tracking can continue.

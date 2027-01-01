@@ -3,7 +3,7 @@
 #pragma once
 
 // Capture Home: one map built video by video. After each video the session waits, and the next
-// one continues the camera path from a moment of an earlier one.
+// one continues the camera path from a moment of an earlier one, chosen by the user or found.
 
 #include <condition_variable>
 #include <cstdint>
@@ -17,11 +17,21 @@
 
 namespace lfs::slam {
 
+    struct HouseMoment {
+        uint32_t video = 0; // index in HouseState::videos
+        double time = 0.0;  // seconds into that video
+    };
+
     // The next video, and where it starts.
     struct HouseRoom {
         std::filesystem::path video;
-        uint32_t from_video = 0; // index in HouseState::videos
-        double from_time = 0.0;  // seconds into that video
+        std::optional<HouseMoment> start; // empty: searched for in the whole map
+    };
+
+    // Where a video was found to continue.
+    struct HouseJoin {
+        HouseMoment from;      // the view of the map it matched
+        double own_time = 0.0; // seconds into the joining video at which it matched
     };
 
     struct HouseKeyframe {
@@ -33,6 +43,7 @@ namespace lfs::slam {
         std::filesystem::path path;
         int display_rotation = 0;             // clockwise degrees that turn the images upright
         std::vector<HouseKeyframe> keyframes; // empty if the video never joined the map
+        std::optional<HouseJoin> join;        // not set for the first video
     };
 
     struct HouseState {

@@ -3179,7 +3179,7 @@
   },
   "capture_home": {
     "title": "Przechwyć dom",
-    "intro": "Zbuduj jedną mapę domu z kilku filmów. Zacznij od jednego, a każdy następny dołącz od wybranej chwili wcześniejszego.",
+    "intro": "Zbuduj jedną mapę domu z kilku filmów. Zacznij od jednego, potem dodaj pozostałe. Każdy kontynuuje wcześniejszy, od wybranej przez Ciebie lub znalezionej automatycznie chwili.",
     "choose_first": "Wybierz pierwszy film",
     "dense": "Gęste punkty",
     "refine": "Dopracuj po każdym filmie",
@@ -3189,8 +3189,8 @@
     "views": "widoki: {count}",
     "not_connected": "nie połączono",
     "add_room": "Dodaj pokój",
-    "pick_video": "Kliknij film, od którego zaczyna się następny.",
-    "pick_moment": "Kliknij widok, w którym zaczyna się następny film. Jego pierwsze klatki muszą pokazywać to samo z mniej więcej tego samego miejsca.",
+    "pick_video": "Po prostu dodaj następny film, aby jego początek został znaleziony, albo kliknij film, od którego się zaczyna, aby samemu wybrać chwilę.",
+    "pick_moment": "Kliknij widok, w którym zaczyna się następny film. Jego pierwsze klatki muszą pokazywać to samo z mniej więcej tego samego miejsca. Kliknij film ponownie, aby początek został znaleziony.",
     "starts_at": "Zaczyna się w {time} filmu {number}",
     "choose_next": "Wybierz następny film",
     "add": "Dodaj pokój",
@@ -3200,7 +3200,11 @@
     "exporting": "Eksportowanie zbioru danych…",
     "exported": "Zbiór danych zapisano w {path}",
     "cannot_open": "Nie można otworzyć filmu: {error}",
-    "last_not_connected": "Ostatni film nie został połączony: nie rozpoznano jego klatek w pobliżu wybranego widoku. Dodaj go ponownie z lepszego widoku.",
+    "last_not_connected": "Ostatni film nie został połączony: nie rozpoznano jego początku. Dodaj go ponownie i sam wybierz chwilę albo nagraj go, zaczynając od widoku, jaki miał w tym miejscu wcześniejszy film.",
+    "processing": "przetwarzanie…",
+    "automatic": "Jego początek zostanie znaleziony na mapie.",
+    "joined": "Kontynuuje film {number} od {time}.",
+    "joined_late": "Znaleziono w {time} tego filmu; to, co wcześniej, nie jest używane.",
     "unsupported": "Tego źródła nie można rozbudowywać pokój po pokoju. Użyj zwykłych filmów z jednego obiektywu."
   },
   "histogram": {

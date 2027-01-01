@@ -3179,7 +3179,7 @@
   },
   "capture_home": {
     "title": "Huis vastleggen",
-    "intro": "Bouw één kaart van je huis uit meerdere video’s. Begin met één en voeg elke volgende toe vanaf een moment in een eerdere.",
+    "intro": "Bouw één kaart van je huis uit meerdere video’s. Begin met één en voeg dan de andere toe. Elke video gaat verder vanaf een eerdere, op een moment dat je zelf kiest of dat voor je wordt gezocht.",
     "choose_first": "Eerste video kiezen",
     "dense": "Dichte punten",
     "refine": "Na elke video verfijnen",
@@ -3189,8 +3189,8 @@
     "views": "{count} beelden",
     "not_connected": "niet verbonden",
     "add_room": "Kamer toevoegen",
-    "pick_video": "Klik op de video waar de volgende vanaf begint.",
-    "pick_moment": "Klik op het beeld waar de volgende video begint. De eerste beelden ervan moeten hetzelfde tonen vanaf ongeveer dezelfde plek.",
+    "pick_video": "Voeg de volgende video gewoon toe om het begin te laten zoeken, of klik op de video waar hij vanaf begint om zelf het moment te kiezen.",
+    "pick_moment": "Klik op het beeld waar de volgende video begint. De eerste beelden ervan moeten hetzelfde tonen vanaf ongeveer dezelfde plek. Klik nogmaals op de video om het begin te laten zoeken.",
     "starts_at": "Begint op {time} van video {number}",
     "choose_next": "Volgende video kiezen",
     "add": "Kamer toevoegen",
@@ -3200,7 +3200,11 @@
     "exporting": "Dataset exporteren…",
     "exported": "Dataset geschreven naar {path}",
     "cannot_open": "Die video kon niet worden geopend: {error}",
-    "last_not_connected": "De laatste video is niet verbonden: de beelden werden rond het gekozen punt niet herkend. Voeg hem opnieuw toe vanaf een beter beeld.",
+    "last_not_connected": "De laatste video is niet verbonden: het begin werd niet herkend. Voeg hem opnieuw toe en kies zelf het moment, of film hem beginnend met hetzelfde beeld als een eerdere video op die plek.",
+    "processing": "wordt verwerkt…",
+    "automatic": "Het begin wordt in de kaart gezocht.",
+    "joined": "Gaat verder vanaf video {number} op {time}.",
+    "joined_late": "Gevonden op {time} van deze video; wat ervoor komt wordt niet gebruikt.",
     "unsupported": "Deze bron kan niet kamer voor kamer worden uitgebreid. Gebruik gewone video’s met één lens."
   },
   "histogram": {

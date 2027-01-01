@@ -32,16 +32,21 @@ Pass any of the following capture sources to the **Capture** panel in the GUI or
 The **Capture Home** tab builds a single map from several videos.
 
 1. Choose the first video and press **Start**. It is tracked like any single video.
-2. When it has finished, pick the video the next one starts from, click the view where it begins, choose the next video and press **Add room**.
+2. When it has finished, choose the next video and press **Add room**. Its start is searched for in the whole map. To choose it yourself, first pick the video it starts from and click the view where it begins.
 3. Repeat from any moment of any video, then **Finish house** and **Export dataset and open it**.
 
-The new video's first frames are matched only against what was seen around the chosen moment, and tracking then carries on in the same map, so position, scale and tilt come from that map. Start each video looking at what the chosen view shows, from about the same spot. Frames before the video is located are not used.
+The video list shows where each video was found to continue, for example *Continues video 1 at 0:12*. Tracking then carries on in the same map, so position, scale and tilt come from that map. Frames before the video is located are not used, and the list says so if that was more than a couple of seconds.
+
+* **With a chosen moment**, the new video's first frames are matched only against what was seen around it. Start each video looking at what the chosen view shows, from about the same spot.
+* **Without one**, every view is a candidate. A single match is not trusted: three frames, at least a quarter of a second apart, must place the camera consistently, and any that place it elsewhere count against them. Two places that look alike, such as identical doors, can still be confused, and a wrong join cannot be undone; choose the moment yourself there.
+
+Either way, a doorway filmed from the opposite side is rarely recognised. Start each video looking the same way as an earlier one did.
 
 **Refine after every video** is on by default. After each video, and at the end, it runs LichtFeld's usual finishing pass: more matching between overlapping views, loop closing and global bundle adjustment. The next video is then matched against the refined map. Turning it off skips all of that, so rooms stay as they were tracked, usually less accurately.
 
 Dense points are made after **Finish house**, in one pass over the final map, so only sparse points are shown while rooms are being added.
 
-A new video shot with the same camera and lens reuses that lens's refined calibration. If a video is not joining, the log lines starting `SLAM clip … not located yet` say whether too few features matched or the matches did not fit one pose.
+A new video shot with the same camera and lens reuses that lens's refined calibration. If a video is not joining, the log lines starting `SLAM clip … not located yet` say whether too few features matched or the matches did not fit one pose. Lines reading `looks like … (1 of 3 agreeing frames)` show an automatic search that has found a candidate but not confirmed it.
 
 ## Multi-Camera Rig Calibration JSON
 

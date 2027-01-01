@@ -40,7 +40,7 @@ class _Session:
     def snapshot(self, since):
         return None if since == self.revision else dict(self.state)
 
-    def add_house_room(self, video, from_video, from_time):
+    def add_house_room(self, video, from_video=None, from_time=None):
         self.added.append((video, from_video, from_time))
 
     def finish_house(self):
@@ -97,8 +97,8 @@ def test_rooms_are_chained_from_chosen_moments_and_exported(app, tmp_path):
     model.poll()
     assert model.phase == "waiting"
     model.next_video = "/videos/bedroom.mp4"
-    assert not model.can_add()  # no moment chosen yet
     model.pick_video(0)
+    assert not model.can_add()  # a video picked, but no moment of it yet
     model.pick_moment(3)
     model.add_room()
     assert session.added == [("/videos/bedroom.mp4", 0, 3.0)]
@@ -132,6 +132,32 @@ def test_rooms_are_chained_from_chosen_moments_and_exported(app, tmp_path):
     model.poll()
     assert app.params.undistort is True
     assert not app.drawn  # the live preview is not drawn over the opened dataset
+
+
+def test_a_start_can_be_left_to_be_found_and_is_then_shown(app):
+    model, session = app.model, app.session
+    panel = import_module("lfs_plugins.capture_home_panel")
+    panel.MODEL = model
+    view = panel.CaptureHomePanel()
+    model.first_video = "/videos/hall.mp4"
+    model.start()
+    session.ask("/videos/hall.mp4", views=5)
+    model.poll()
+    model.next_video = "/videos/bedroom.mp4"
+    model.pick_video(0)
+    model.pick_moment(2)
+    model.pick_video(0)  # picking it again goes back to searching
+    assert model.parent is None and model.can_add()
+    model.add_room()
+    assert session.added == [("/videos/bedroom.mp4", None, None)]
+
+    session.videos.append({"path": "/videos/bedroom.mp4", "rotation": 0, "keyframes": [], "join": (0, 12.0, 8.0)})
+    session.publish("tracking")
+    model.poll()
+    record = view._videos()[1]
+    assert record["detail"] == STRINGS["capture_home"]["processing"] and "failed" not in record["cls"]
+    assert record["join"] == ("Continues video 1 at 0:12.0. "
+                              "Found at 0:08.0 of this video; what comes before is not used.")
 
 
 def test_a_video_that_will_not_open_can_be_chosen_again(app):

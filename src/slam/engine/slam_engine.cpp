@@ -1266,6 +1266,7 @@ namespace lfs::slam::engine {
 
         current_clip_id_ = clip_id;
         clip_anchor_.reset();
+        clip_search_.reset();
         tracking_confident_.store(false, std::memory_order_release);
         has_prev_frame_ = false;
         has_velocity_ = false;
@@ -1302,6 +1303,45 @@ namespace lfs::slam::engine {
     void SlamEngine::setClipAnchor(const uint32_t clip_id, const double local_time) {
         clip_anchor_ = {clip_id, local_time};
         LOG_INFO("SLAM clip {} continues from {:.1f}s of clip {}", current_clip_id_, local_time, clip_id);
+    }
+
+    void SlamEngine::searchForClipStart() {
+        clip_search_.emplace();
+        LOG_INFO("SLAM clip {} was given no start: searching the whole map", current_clip_id_);
+    }
+
+    std::optional<HouseJoin> SlamEngine::clipJoin(const uint32_t clip_id) const {
+        const auto join = clip_joins_.find(clip_id);
+        if (join == clip_joins_.end() || (probation_from_clip_reloc_ && clip_id == current_clip_id_))
+            return std::nullopt;
+        return join->second;
+    }
+
+    bool SlamEngine::confirmClipStart(const FrameData& frame, const uint32_t matched_kf_id) {
+        JoinGate::Sighting sighting{frame.timestamp, frame.pose_cw.center(), frame.pose_cw.R};
+        HouseMoment match;
+        {
+            std::lock_guard lock(map_.mutex);
+            std::vector<double> depths;
+            for (const uint32_t lm_id : frame.landmark_ids) {
+                if (lm_id == 0)
+                    continue;
+                if (const auto lm = map_.getLandmark(lm_id))
+                    depths.push_back((frame.pose_cw * lm->position).norm());
+            }
+            if (!depths.empty())
+                sighting.depth = medianOf(std::move(depths));
+            if (const auto kf = map_.getKeyframe(matched_kf_id))
+                match = {kf->clip_id, kf->source_local_timestamp};
+        }
+        const bool confirmed = clip_search_->add(sighting);
+        LOG_INFO("SLAM clip {} at {:.1f}s looks like {:.1f}s of clip {} ({} of {} agreeing frames){}",
+                 current_clip_id_, frame.source_local_timestamp, match.time, match.video,
+                 clip_search_->agreeing(), JoinGate::kNeeded, confirmed ? ": joining there" : "");
+        // Emptied, so that a join undone by probation has to be confirmed afresh.
+        if (confirmed)
+            clip_search_->clear();
+        return confirmed;
     }
 
     std::optional<Calibration> SlamEngine::calibrationNear(const uint32_t clip_id, const double local_time) const {
@@ -2434,8 +2474,10 @@ namespace lfs::slam::engine {
                     }
                     LOG_INFO("Relocalization probation failed at frame {} (inliers={}); rolling back trajectory",
                              frame.frame_id, metrics.inliers);
-                    if (probation_from_clip_reloc_)
+                    if (probation_from_clip_reloc_) {
                         clip_reloc_active_ = true;
+                        clip_joins_.erase(current_clip_id_);
+                    }
                     reloc_probation_ = 0;
                     probation_from_clip_reloc_ = false;
                     pending_reloc_bridge_ = {};
@@ -2518,7 +2560,8 @@ namespace lfs::slam::engine {
                 }
             }
             uint32_t reloc_matched_kf = 0;
-            if (!ok) {
+            const bool searching = clip_search_ && clip_reloc_active_;
+            if (!ok && !(searching && clip_search_->tooSoon(frame.timestamp))) {
                 ok = relocalize(frame, metrics, &reloc_matched_recent, &reloc_matched_kf);
                 metrics.relocalization_ms = elapsedMs(t0);
                 if (ok) {
@@ -2572,12 +2615,20 @@ namespace lfs::slam::engine {
                     }
                 }
             }
+            if (ok && searching && !gps_reseeded)
+                ok = confirmClipStart(frame, reloc_matched_kf);
             if (ok) {
                 submap_initializer_.reset();
                 if (reloc_matched_kf != 0)
                     last_tracked_ref_kf_ = reloc_matched_kf;
                 const bool was_clip_reloc = clip_reloc_active_;
                 clip_reloc_active_ = false;
+                if (was_clip_reloc && reloc_matched_kf != 0) {
+                    std::lock_guard lock(map_.mutex);
+                    if (const auto kf = map_.getKeyframe(reloc_matched_kf))
+                        clip_joins_[current_clip_id_] = {{kf->clip_id, kf->source_local_timestamp},
+                                                         frame.source_local_timestamp};
+                }
                 status_ = TrackingStatus::Tracking;
                 metrics.relocalized = true;
                 consecutive_lost_frames_ = 0;
@@ -5267,7 +5318,7 @@ namespace lfs::slam::engine {
         }
         if (!chosen) {
             // Says why a house video is not joining: too little alike, or a pose that does not fit.
-            if (clip_anchor_ && clip_reloc_active_ && processed_frames_.load() % 30 == 0) {
+            if ((clip_anchor_ || clip_search_) && clip_reloc_active_ && processed_frames_.load() % 30 == 0) {
                 LOG_INFO("SLAM clip {} not located yet: {} views searched, best had {} feature matches "
                          "(needs {}), {} agreeing on a pose (needs 16) at {:.1f}px (needs under 2.2)",
                          current_clip_id_, cand_data.size(), best_matches, min_reloc_matches, best_inliers,

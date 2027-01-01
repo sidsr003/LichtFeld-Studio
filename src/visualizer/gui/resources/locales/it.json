@@ -3192,7 +3192,7 @@
   },
   "capture_home": {
     "title": "Acquisisci casa",
-    "intro": "Costruisci una mappa di casa da più video. Inizia con uno, poi aggiungi ogni successivo a partire da un momento di uno precedente.",
+    "intro": "Costruisci una mappa di casa da più video. Inizia con uno, poi aggiungi gli altri. Ognuno prosegue da uno precedente, in un momento scelto da te o trovato automaticamente.",
     "choose_first": "Scegli il primo video",
     "dense": "Punti densi",
     "refine": "Rifinisci dopo ogni video",
@@ -3202,8 +3202,8 @@
     "views": "{count} viste",
     "not_connected": "non collegato",
     "add_room": "Aggiungi una stanza",
-    "pick_video": "Fai clic sul video da cui parte il successivo.",
-    "pick_moment": "Fai clic sulla vista in cui inizia il video successivo. I suoi primi fotogrammi devono mostrare la stessa cosa da circa lo stesso punto.",
+    "pick_video": "Aggiungi il video successivo per farne cercare l’inizio, oppure fai clic sul video da cui parte per scegliere tu il momento.",
+    "pick_moment": "Fai clic sulla vista in cui inizia il video successivo. I suoi primi fotogrammi devono mostrare la stessa cosa da circa lo stesso punto. Fai di nuovo clic sul video per far cercare l’inizio.",
     "starts_at": "Inizia a {time} del video {number}",
     "choose_next": "Scegli il video successivo",
     "add": "Aggiungi stanza",
@@ -3213,7 +3213,11 @@
     "exporting": "Esportazione del dataset…",
     "exported": "Dataset scritto in {path}",
     "cannot_open": "Impossibile aprire il video: {error}",
-    "last_not_connected": "L’ultimo video non è stato collegato: i fotogrammi non sono stati riconosciuti attorno alla vista scelta. Aggiungilo di nuovo da una vista migliore.",
+    "last_not_connected": "L’ultimo video non è stato collegato: il suo inizio non è stato riconosciuto. Aggiungilo di nuovo scegliendo tu il momento, oppure giralo iniziando con la stessa vista di un video precedente in quel punto.",
+    "processing": "elaborazione…",
+    "automatic": "Il suo inizio verrà cercato nella mappa.",
+    "joined": "Prosegue il video {number} a {time}.",
+    "joined_late": "Trovato a {time} di questo video; quanto precede non viene usato.",
     "unsupported": "Questa sorgente non può essere estesa stanza per stanza. Usa video normali con un solo obiettivo."
   },
   "histogram": {

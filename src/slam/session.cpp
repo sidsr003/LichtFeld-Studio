@@ -329,7 +329,7 @@ namespace lfs::slam {
         }
 
         // The video list of a house session that is now waiting for its next video.
-        std::shared_ptr<const HouseState> describeHouse(const Snapshot& state,
+        std::shared_ptr<const HouseState> describeHouse(const Snapshot& state, const Tracker& tracker,
                                                         const std::vector<std::filesystem::path>& videos,
                                                         std::string error) {
             auto house = std::make_shared<HouseState>();
@@ -337,8 +337,10 @@ namespace lfs::slam {
             house->round = state.house ? state.house->round + 1 : 1;
             house->error = std::move(error);
             house->videos.resize(videos.size());
-            for (size_t i = 0; i < videos.size(); ++i)
+            for (size_t i = 0; i < videos.size(); ++i) {
                 house->videos[i].path = videos[i];
+                house->videos[i].join = tracker.clipJoin(static_cast<uint32_t>(i));
+            }
             for (const CameraSample& camera : state.cameras) {
                 if (!camera.is_slam_keyframe || camera.source_video_index >= videos.size())
                     continue;
@@ -4101,7 +4103,7 @@ namespace lfs::slam {
                     std::shared_ptr<PreparedSlamFeatures> features;
                     uint64_t decoded_ns = 0, available_ns = 0, feature_started_ns = 0, features_ready_ns = 0;
                     bool starts_new_clip = false;
-                    std::optional<HouseRoom> anchor; // where a new house video starts
+                    std::optional<HouseRoom> room; // set on the first frame of a new house video
                     uint32_t clip_id = 0;
                     double clip_time_offset = 0.0;
                     std::optional<Calibration> clip_calibration;
@@ -4152,7 +4154,7 @@ namespace lfs::slam {
                             video_options.resolved_colors = decode_resolved_colors;
                         };
                         AutoDynamicMasker auto_masker;
-                        std::optional<HouseRoom> pending_anchor;
+                        std::optional<HouseRoom> pending_room;
                         // Waits for the user's next house video that opens. Empty once finished.
                         auto next_house_room = [&]() -> std::optional<HouseRoom> {
                             std::string error;
@@ -4206,7 +4208,7 @@ namespace lfs::slam {
                                     clip_paths.push_back(room->video);
                                     probed_offsets.push_back(last_emitted_global_t + 1.0);
                                     clip_clocks.push_back({0, mono_seq_fps});
-                                    pending_anchor = std::move(room);
+                                    pending_room = std::move(room);
                                 }
                                 clip_offset = std::max(
                                     probed_offsets[clip_idx],
@@ -4352,7 +4354,7 @@ namespace lfs::slam {
                             }
                             queued.starts_new_clip = (clip_idx != tracker_clip_idx);
                             if (queued.starts_new_clip) {
-                                queued.anchor = std::exchange(pending_anchor, std::nullopt);
+                                queued.room = std::exchange(pending_room, std::nullopt);
                                 queued.clip_calibration = std::move(pending_clip_cal);
                                 queued.clip_tracking_aperture_mask = std::move(pending_clip_tracking_mask);
                                 queued.clip_native_valid_mask = std::move(pending_clip_native_mask);
@@ -4454,7 +4456,7 @@ namespace lfs::slam {
                                 tracker.refine(state, [&] { publish(state); });
                                 refined_keyframes = state.keyframes;
                             }
-                            state.house = describeHouse(state, clip_paths, error);
+                            state.house = describeHouse(state, tracker, clip_paths, error);
                             state.phase = SlamPhase::Tracking;
                             state.state = "Waiting";
                             state.message = "Ready for the next video";
@@ -4476,14 +4478,24 @@ namespace lfs::slam {
                     if (queued.starts_new_clip) {
                         // Shot like the video it joins: start from that lens as refined so far,
                         // not from a fresh estimate that would make the join fail.
-                        if (queued.anchor && queued.clip_calibration) {
-                            if (const auto known = tracker.calibrationNear(queued.anchor->from_video,
-                                                                           queued.anchor->from_time);
-                                known && sameCamera(*known, *queued.clip_calibration)) {
+                        if (queued.room && queued.clip_calibration) {
+                            // The video it starts from, or else any earlier one, newest first.
+                            std::vector<HouseMoment> sources;
+                            if (queued.room->start) {
+                                sources.push_back(*queued.room->start);
+                            } else {
+                                for (uint32_t i = queued.clip_id; i-- > 0;)
+                                    sources.push_back({i, 0.0});
+                            }
+                            for (const HouseMoment& source : sources) {
+                                const auto known = tracker.calibrationNear(source.video, source.time);
+                                if (!known || !sameCamera(*known, *queued.clip_calibration))
+                                    continue;
                                 LOG_INFO("House video {} uses the lens of video {} (f={:.1f}px, own estimate {:.1f}px)",
-                                         queued.clip_id + 1, queued.anchor->from_video + 1, known->fx,
+                                         queued.clip_id + 1, source.video + 1, known->fx,
                                          queued.clip_calibration->fx);
                                 queued.clip_calibration = *known;
+                                break;
                             }
                         }
                         tracker.beginNewClip(queued.clip_id,
@@ -4493,8 +4505,11 @@ namespace lfs::slam {
                                                  std::move(queued.clip_tracking_aperture_mask),
                                                  std::move(queued.clip_native_valid_mask));
                     }
-                    if (queued.anchor) {
-                        tracker.setClipAnchor(queued.anchor->from_video, queued.anchor->from_time);
+                    if (queued.room) {
+                        if (queued.room->start)
+                            tracker.setClipAnchor(queued.room->start->video, queued.room->start->time);
+                        else
+                            tracker.searchForClipStart();
                         // The decoder added this video to the lists; the export reads them.
                         state.source_video_paths = clip_paths;
                         state.video_count = clip_paths.size();
@@ -4502,6 +4517,8 @@ namespace lfs::slam {
                             state.source_clocks = clip_clocks;
                         auto joining = std::make_shared<HouseState>(*state.house);
                         joining->waiting = false;
+                        joining->videos.resize(clip_paths.size());
+                        joining->videos.back().path = queued.room->video;
                         state.house = std::move(joining);
                     }
                     state.active_video_index = frame.source_video_index;
@@ -4538,6 +4555,15 @@ namespace lfs::slam {
                     state.decode_ms = frame.decode_seconds * 1000;
                     state.conversion_ms = frame.convert_seconds * 1000;
                     arena.execute([&] { tracker.process(frame, state, queued.features); });
+                    // Says where a house video joined as soon as that is known.
+                    if (state.house && !state.house->videos.empty() && !state.house->videos.back().join) {
+                        const auto index = static_cast<uint32_t>(state.house->videos.size() - 1);
+                        if (const auto join = tracker.clipJoin(index)) {
+                            auto joined = std::make_shared<HouseState>(*state.house);
+                            joined->videos.back().join = join;
+                            state.house = std::move(joined);
+                        }
+                    }
                     if (clip_paths.size() > 1) {
                         state.message = std::format("Video {}/{}: {}", frame.source_video_index + 1,
                                                     clip_paths.size(), state.message);
@@ -4641,7 +4667,7 @@ namespace lfs::slam {
                 if (state.house && !stop.stop_requested()) {
                     // Lists every video, including the last one, in the finished snapshot.
                     tracker.settle(state, [&] { publish(state); });
-                    auto finished = std::make_shared<HouseState>(*describeHouse(state, clip_paths, {}));
+                    auto finished = std::make_shared<HouseState>(*describeHouse(state, tracker, clip_paths, {}));
                     finished->waiting = false;
                     state.house = std::move(finished);
                 }
@@ -5074,8 +5100,12 @@ namespace lfs::slam {
         std::lock_guard lock(impl_->mutex);
         const auto mailbox = runningHouse(impl_->house_mailbox, *impl_->latest);
         const auto& videos = impl_->latest->house->videos;
-        if (room.from_video >= videos.size() || videos[room.from_video].keyframes.empty())
-            throw std::invalid_argument("Start from a video that is part of the map");
+        if (room.start) {
+            if (room.start->video >= videos.size() || videos[room.start->video].keyframes.empty())
+                throw std::invalid_argument("Start from a video that is part of the map");
+        } else if (std::ranges::all_of(videos, [](const HouseVideo& video) { return video.keyframes.empty(); })) {
+            throw std::invalid_argument("There is no map yet to search for the video's start");
+        }
         if (!mailbox->add(std::move(room)))
             throw std::runtime_error("Capture Home is not waiting for a video");
     }

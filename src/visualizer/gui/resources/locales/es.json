@@ -3179,7 +3179,7 @@
   },
   "capture_home": {
     "title": "Capturar casa",
-    "intro": "Construya un mapa de su casa con varios vídeos. Empiece con uno y añada cada siguiente desde un momento de uno anterior.",
+    "intro": "Construya un mapa de su casa con varios vídeos. Empiece con uno y añada los demás. Cada uno continúa desde uno anterior, en un momento que usted elija o que se encuentre automáticamente.",
     "choose_first": "Elegir el primer vídeo",
     "dense": "Puntos densos",
     "refine": "Refinar después de cada vídeo",
@@ -3189,8 +3189,8 @@
     "views": "{count} vistas",
     "not_connected": "no se conectó",
     "add_room": "Añadir una habitación",
-    "pick_video": "Haga clic en el vídeo desde el que parte el siguiente.",
-    "pick_moment": "Haga clic en la vista donde empieza el siguiente vídeo. Sus primeros fotogramas deben mostrar lo mismo desde casi el mismo sitio.",
+    "pick_video": "Añada el siguiente vídeo para que se busque su inicio, o haga clic en el vídeo del que parte para elegir usted el momento.",
+    "pick_moment": "Haga clic en la vista donde empieza el siguiente vídeo. Sus primeros fotogramas deben mostrar lo mismo desde casi el mismo sitio. Vuelva a hacer clic en el vídeo para que se busque el inicio.",
     "starts_at": "Empieza en {time} del vídeo {number}",
     "choose_next": "Elegir el siguiente vídeo",
     "add": "Añadir habitación",
@@ -3200,7 +3200,11 @@
     "exporting": "Exportando el conjunto de datos…",
     "exported": "Conjunto de datos escrito en {path}",
     "cannot_open": "No se pudo abrir ese vídeo: {error}",
-    "last_not_connected": "El último vídeo no se conectó: sus fotogramas no se reconocieron cerca de la vista elegida. Añádalo de nuevo desde una vista mejor.",
+    "last_not_connected": "El último vídeo no se conectó: no se reconoció su inicio. Añádalo de nuevo y elija usted el momento, o grábelo empezando con la misma vista que un vídeo anterior en ese punto.",
+    "processing": "procesando…",
+    "automatic": "Su inicio se buscará en el mapa.",
+    "joined": "Continúa el vídeo {number} en {time}.",
+    "joined_late": "Encontrado en {time} de este vídeo; lo anterior no se usa.",
     "unsupported": "Esta fuente no se puede ampliar habitación por habitación. Use vídeos normales de una sola lente."
   },
   "histogram": {

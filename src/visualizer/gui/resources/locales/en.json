@@ -3191,7 +3191,7 @@
   },
   "capture_home": {
     "title": "Capture Home",
-    "intro": "Build one map of your home from several videos. Start with one, then add each further video from a moment in an earlier one.",
+    "intro": "Build one map of your home from several videos. Start with one, then add the others. Each continues from an earlier one, at a moment you choose or one that is found for you.",
     "choose_first": "Choose first video",
     "dense": "Dense points",
     "refine": "Refine after every video",
@@ -3201,8 +3201,8 @@
     "views": "{count} views",
     "not_connected": "did not connect",
     "add_room": "Add a room",
-    "pick_video": "Click the video the next one starts from.",
-    "pick_moment": "Click the view where the next video begins. The new video's first frames must show the same thing from about the same spot.",
+    "pick_video": "Just add the next video to have its start found, or click the video it starts from to choose the moment yourself.",
+    "pick_moment": "Click the view where the next video begins. The new video's first frames must show the same thing from about the same spot. Click the video again to have the start found instead.",
     "starts_at": "Starts at {time} of video {number}",
     "choose_next": "Choose next video",
     "add": "Add room",
@@ -3212,7 +3212,11 @@
     "exporting": "Exporting dataset…",
     "exported": "Dataset written to {path}",
     "cannot_open": "That video could not be opened: {error}",
-    "last_not_connected": "The last video did not connect: its frames were not recognised around the chosen view. Add it again from a better view.",
+    "last_not_connected": "The last video did not connect: its start was not recognised. Add it again and choose the moment yourself, or film it starting the way an earlier video looked at that spot.",
+    "processing": "processing…",
+    "automatic": "Its start will be found in the map.",
+    "joined": "Continues video {number} at {time}.",
+    "joined_late": "Found at {time} of this video; what comes before is not used.",
     "unsupported": "This source cannot be extended room by room. Use ordinary single-lens videos."
   },
   "histogram": {

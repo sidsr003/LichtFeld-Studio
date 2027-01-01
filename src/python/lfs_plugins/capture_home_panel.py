@@ -3,7 +3,8 @@
 """Capture Home: build one map of a house from several videos, one after another.
 
 The first video is tracked as usual. Each further video continues the camera path from a moment
-chosen in an earlier one, so its first frames are located against what was seen there.
+of an earlier one, chosen by the user or searched for, and its first frames are located against
+what was seen there.
 """
 
 import os
@@ -22,6 +23,7 @@ __lfs_panel_classes__ = ["CaptureHomePanel"]
 __lfs_panel_ids__ = ["lfs.capture_home"]
 
 MAX_THUMBNAILS = 150  # long videos are sampled
+LATE_JOIN_SECONDS = 2.0  # a video located later than this says so: what came before is not in the map
 FINAL_REFINE_SECONDS = 120.0
 _CLOUD_INTERVAL_S = 1.0
 # The frames the Capture tab puts in a dataset by default: sharp, well spread, about 2 per second.
@@ -155,8 +157,9 @@ class HouseModel:
         return 0 <= index < len(self.videos) and bool(self.videos[index]["keyframes"])
 
     def pick_video(self, index):
+        """Chooses the video to start from. Picking it again goes back to searching."""
         if self.joined(index):
-            self.parent, self.moment = index, None
+            self.parent, self.moment = None if index == self.parent else index, None
 
     def pick_moment(self, index):
         if self.parent is not None and 0 <= index < len(self.videos[self.parent]["keyframes"]):
@@ -177,13 +180,16 @@ class HouseModel:
         return self.videos[self.parent]["keyframes"][self.moment][0]
 
     def can_add(self):
-        return self.phase == "waiting" and bool(self.next_video) and self.moment_seconds() is not None
+        # Without a video picked, the start is searched for. With one, its moment is still needed.
+        return (self.phase == "waiting" and bool(self.next_video) and (self.parent is None or self.moment is not None)
+                and any(self.joined(i) for i in range(len(self.videos))))
 
     def add_room(self):
         if not self.can_add():
             return
+        start = () if self.parent is None else (self.parent, self.moment_seconds())
         try:
-            self.session.add_house_room(self.next_video, self.parent, self.moment_seconds())
+            self.session.add_house_room(self.next_video, *start)
         except Exception as error:
             self.error = str(error)
             return
@@ -354,16 +360,33 @@ class CaptureHomePanel(Panel):
         records = []
         for index, video in enumerate(MODEL.videos):
             count = len(video["keyframes"])
-            detail = (lf.ui.tr("capture_home.views").format(count=count) if count
-                      else lf.ui.tr("capture_home.not_connected"))
+            # The video being processed has no views listed yet.
+            processing = (not count and index == len(MODEL.videos) - 1
+                          and MODEL.phase in ("tracking", "finishing"))
             classes = "ch-video"
-            if not count:
+            if count:
+                detail = lf.ui.tr("capture_home.views").format(count=count)
+            elif processing:
+                detail = lf.ui.tr("capture_home.processing")
+            else:
+                detail = lf.ui.tr("capture_home.not_connected")
                 classes += " ch-video--failed"
             if index == MODEL.parent:
                 classes += " ch-video--selected"
+            join = self._join_text(video) if count or processing else ""
             records.append({"index": str(index), "name": f"{index + 1}. {Path(video['path']).name}",
-                            "detail": detail, "cls": classes})
+                            "detail": detail, "join": join, "cls": classes})
         return records
+
+    def _join_text(self, video):
+        """Where the video was found to continue the map."""
+        if not video.get("join"):
+            return ""
+        number, seconds, own_seconds = video["join"]
+        text = lf.ui.tr("capture_home.joined").format(number=number + 1, time=clock(seconds))
+        if own_seconds >= LATE_JOIN_SECONDS:
+            text += " " + lf.ui.tr("capture_home.joined_late").format(time=clock(own_seconds))
+        return text
 
     def _moments(self):
         if MODEL.phase != "waiting" or MODEL.parent is None:
@@ -380,6 +403,8 @@ class CaptureHomePanel(Panel):
         return records
 
     def _moment_text(self):
+        if MODEL.parent is None:
+            return lf.ui.tr("capture_home.automatic") if MODEL.next_video else ""
         seconds = MODEL.moment_seconds()
         return "" if seconds is None else lf.ui.tr("capture_home.starts_at").format(
             number=MODEL.parent + 1, time=clock(seconds))

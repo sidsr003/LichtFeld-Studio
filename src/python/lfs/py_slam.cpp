@@ -533,7 +533,13 @@ namespace lfs::python {
                 nb::arg("color_transform") = "", nb::arg("clip_color_transforms") = ClipColorTransforms{},
                 nb::arg("ignore_sky") = true,
                 nb::arg("house") = false)
-            .def("add_house_room", [](slam::Session& session, const std::string& video, const uint32_t from_video, const double from_time) { session.addHouseRoom({core::utf8_to_path(video), from_video, from_time}); }, nb::arg("video"), nb::arg("from_video"), nb::arg("from_time"), "Continue a waiting house session with a video that starts from_time seconds into video from_video.")
+            .def("add_house_room", [](slam::Session& session, const std::string& video, const std::optional<uint32_t> from_video, const std::optional<double> from_time) {
+                    if (from_video.has_value() != from_time.has_value())
+                        throw std::invalid_argument("Give both from_video and from_time, or neither");
+                    slam::HouseRoom room{core::utf8_to_path(video), {}};
+                    if (from_video)
+                        room.start = slam::HouseMoment{*from_video, *from_time};
+                    session.addHouseRoom(std::move(room)); }, nb::arg("video"), nb::arg("from_video") = nb::none(), nb::arg("from_time") = nb::none(), "Continue a waiting house session with a video that starts from_time seconds into video from_video. Without them, its start is searched for in the whole map.")
             .def("finish_house", &slam::Session::finishHouse, "End a waiting house session and finish its map.")
             .def("gravity_alignment", [](const slam::Session& session) {
                 const auto snapshot = session.snapshot();
@@ -875,6 +881,11 @@ namespace lfs::python {
                             for (const auto& keyframe : video.keyframes)
                                 keyframes.append(nb::make_tuple(keyframe.time, core::path_to_utf8(keyframe.image)));
                             item["keyframes"] = std::move(keyframes);
+                            if (video.join)
+                                item["join"] = nb::make_tuple(video.join->from.video, video.join->from.time,
+                                                              video.join->own_time);
+                            else
+                                item["join"] = nb::none();
                             videos.append(std::move(item));
                         }
                         house["videos"] = std::move(videos);

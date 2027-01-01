@@ -3179,7 +3179,7 @@
   },
   "capture_home": {
     "title": "Capturer la maison",
-    "intro": "Construisez une carte de votre maison à partir de plusieurs vidéos. Commencez par une, puis ajoutez chacune des suivantes à partir d’un moment d’une précédente.",
+    "intro": "Construisez une carte de votre maison à partir de plusieurs vidéos. Commencez par une, puis ajoutez les autres. Chacune en prolonge une précédente, à un moment que vous choisissez ou qui est trouvé pour vous.",
     "choose_first": "Choisir la première vidéo",
     "dense": "Points denses",
     "refine": "Affiner après chaque vidéo",
@@ -3189,8 +3189,8 @@
     "views": "{count} vues",
     "not_connected": "non raccordée",
     "add_room": "Ajouter une pièce",
-    "pick_video": "Cliquez sur la vidéo d’où part la suivante.",
-    "pick_moment": "Cliquez sur la vue où commence la vidéo suivante. Ses premières images doivent montrer la même chose depuis à peu près le même endroit.",
+    "pick_video": "Ajoutez simplement la vidéo suivante pour que son début soit recherché, ou cliquez sur la vidéo d’où elle part pour choisir vous-même le moment.",
+    "pick_moment": "Cliquez sur la vue où commence la vidéo suivante. Ses premières images doivent montrer la même chose depuis à peu près le même endroit. Cliquez à nouveau sur la vidéo pour que le début soit recherché.",
     "starts_at": "Commence à {time} de la vidéo {number}",
     "choose_next": "Choisir la vidéo suivante",
     "add": "Ajouter la pièce",
@@ -3200,7 +3200,11 @@
     "exporting": "Export du jeu de données…",
     "exported": "Jeu de données écrit dans {path}",
     "cannot_open": "Impossible d’ouvrir cette vidéo : {error}",
-    "last_not_connected": "La dernière vidéo n’a pas été raccordée : ses images n’ont pas été reconnues autour de la vue choisie. Ajoutez-la à partir d’une meilleure vue.",
+    "last_not_connected": "La dernière vidéo n’a pas été raccordée : son début n’a pas été reconnu. Ajoutez-la à nouveau en choisissant vous-même le moment, ou filmez-la en commençant avec la même vue qu’une vidéo précédente à cet endroit.",
+    "processing": "traitement…",
+    "automatic": "Son début sera recherché dans la carte.",
+    "joined": "Prolonge la vidéo {number} à {time}.",
+    "joined_late": "Trouvée à {time} de cette vidéo ; ce qui précède n’est pas utilisé.",
     "unsupported": "Cette source ne peut pas être étendue pièce par pièce. Utilisez des vidéos ordinaires à un seul objectif."
   },
   "histogram": {

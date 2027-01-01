@@ -3191,7 +3191,7 @@
   },
   "capture_home": {
     "title": "Evi Yakala",
-    "intro": "Birkaç videodan evinizin tek bir haritasını oluşturun. Biriyle başlayın, sonrakileri önceki bir videodaki bir andan devam ettirin.",
+    "intro": "Birkaç videodan evinizin tek bir haritasını oluşturun. Biriyle başlayın, sonra diğerlerini ekleyin. Her biri önceki bir videodan, seçtiğiniz veya sizin için bulunan bir andan devam eder.",
     "choose_first": "İlk videoyu seç",
     "dense": "Yoğun noktalar",
     "refine": "Her videodan sonra iyileştir",
@@ -3201,8 +3201,8 @@
     "views": "{count} görünüm",
     "not_connected": "bağlanmadı",
     "add_room": "Oda ekle",
-    "pick_video": "Sonraki videonun devam edeceği videoya tıklayın.",
-    "pick_moment": "Sonraki videonun başladığı görünüme tıklayın. Yeni videonun ilk kareleri aynı şeyi yaklaşık aynı noktadan göstermelidir.",
+    "pick_video": "Başlangıcının bulunması için sonraki videoyu doğrudan ekleyin veya anı kendiniz seçmek için devam edeceği videoya tıklayın.",
+    "pick_moment": "Sonraki videonun başladığı görünüme tıklayın. Yeni videonun ilk kareleri aynı şeyi yaklaşık aynı noktadan göstermelidir. Başlangıcın bulunması için videoya tekrar tıklayın.",
     "starts_at": "Video {number}, {time} anından başlar",
     "choose_next": "Sonraki videoyu seç",
     "add": "Odayı ekle",
@@ -3212,7 +3212,11 @@
     "exporting": "Veri kümesi dışa aktarılıyor…",
     "exported": "Veri kümesi {path} konumuna yazıldı",
     "cannot_open": "Bu video açılamadı: {error}",
-    "last_not_connected": "Son video bağlanmadı: kareleri seçilen görünümün çevresinde tanınamadı. Daha iyi bir görünümden yeniden ekleyin.",
+    "last_not_connected": "Son video bağlanmadı: başlangıcı tanınamadı. Yeniden ekleyip anı kendiniz seçin veya önceki bir videonun o noktada baktığı yönden çekmeye başlayın.",
+    "processing": "işleniyor…",
+    "automatic": "Başlangıcı haritada aranacak.",
+    "joined": "Video {number}, {time} anından devam ediyor.",
+    "joined_late": "Bu videonun {time} anında bulundu; öncesi kullanılmıyor.",
     "unsupported": "Bu kaynak oda oda genişletilemez. Sıradan tek mercekli videolar kullanın."
   },
   "histogram": {

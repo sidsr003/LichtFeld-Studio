@@ -26,6 +26,7 @@
       <div data-for="video : videos" data-attr-class="video.cls" data-event-click="pick_video(video.index)">
         <span class="ch-video__name">{{video.name}}</span>
         <span class="ch-video__detail">{{video.detail}}</span>
+        <span class="ch-video__join" data-if="video.join != ''">{{video.join}}</span>
       </div>
     </div>
 

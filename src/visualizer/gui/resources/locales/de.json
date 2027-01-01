@@ -3179,7 +3179,7 @@
   },
   "capture_home": {
     "title": "Haus erfassen",
-    "intro": "Eine Karte Ihres Zuhauses aus mehreren Videos aufbauen. Mit einem beginnen und jedes weitere an einem Moment eines früheren anschließen.",
+    "intro": "Eine Karte Ihres Zuhauses aus mehreren Videos aufbauen. Mit einem beginnen, dann die übrigen hinzufügen. Jedes schließt an ein früheres an, an einem selbst gewählten oder automatisch gefundenen Moment.",
     "choose_first": "Erstes Video wählen",
     "dense": "Dichte Punkte",
     "refine": "Nach jedem Video verfeinern",
@@ -3189,8 +3189,8 @@
     "views": "{count} Ansichten",
     "not_connected": "nicht verbunden",
     "add_room": "Raum hinzufügen",
-    "pick_video": "Das Video anklicken, an das das nächste anschließt.",
-    "pick_moment": "Die Ansicht anklicken, an der das nächste Video beginnt. Dessen erste Bilder müssen dasselbe von etwa derselben Stelle zeigen.",
+    "pick_video": "Das nächste Video einfach hinzufügen, damit sein Anfang gesucht wird, oder das Video anklicken, an das es anschließt, um den Moment selbst zu wählen.",
+    "pick_moment": "Die Ansicht anklicken, an der das nächste Video beginnt. Dessen erste Bilder müssen dasselbe von etwa derselben Stelle zeigen. Das Video erneut anklicken, um den Anfang stattdessen suchen zu lassen.",
     "starts_at": "Beginnt bei {time} von Video {number}",
     "choose_next": "Nächstes Video wählen",
     "add": "Raum hinzufügen",
@@ -3200,7 +3200,11 @@
     "exporting": "Datensatz wird exportiert…",
     "exported": "Datensatz nach {path} geschrieben",
     "cannot_open": "Dieses Video konnte nicht geöffnet werden: {error}",
-    "last_not_connected": "Das letzte Video wurde nicht verbunden: Seine Bilder wurden rund um die gewählte Ansicht nicht erkannt. Von einer besseren Ansicht erneut hinzufügen.",
+    "last_not_connected": "Das letzte Video wurde nicht verbunden: Sein Anfang wurde nicht erkannt. Erneut hinzufügen und den Moment selbst wählen, oder so filmen, dass es wie ein früheres Video an dieser Stelle beginnt.",
+    "processing": "wird verarbeitet…",
+    "automatic": "Sein Anfang wird in der Karte gesucht.",
+    "joined": "Schließt an Video {number} bei {time} an.",
+    "joined_late": "Bei {time} dieses Videos gefunden; alles davor wird nicht verwendet.",
     "unsupported": "Diese Quelle kann nicht raumweise erweitert werden. Gewöhnliche Videos mit einem Objektiv verwenden."
   },
   "histogram": {
