@@ -3204,7 +3204,7 @@
     "processing": "処理中…",
     "automatic": "開始位置は地図から自動で探します。",
     "joined": "動画{number}の{time}に続きます。",
-    "joined_late": "この動画の{time}で見つかりました。それより前は使われません。",
+    "joined_late": "この動画の{start}から{end}は使われません。",
     "mode_manual": "1本ずつ",
     "mode_auto": "まとめて",
     "auto_intro": "家のすべての動画を追加します。まず動画同士を照合し、構築の前につながりを確認できます。",

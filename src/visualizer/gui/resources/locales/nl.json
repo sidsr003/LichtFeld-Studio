@@ -3204,7 +3204,7 @@
     "processing": "wordt verwerkt…",
     "automatic": "Het begin wordt in de kaart gezocht.",
     "joined": "Gaat verder vanaf video {number} op {time}.",
-    "joined_late": "Gevonden op {time} van deze video; wat ervoor komt wordt niet gebruikt.",
+    "joined_late": "{start} tot {end} van deze video wordt niet gebruikt.",
     "mode_manual": "Video voor video",
     "mode_auto": "Alles tegelijk",
     "auto_intro": "Voeg alle video’s van je huis toe. Ze worden eerst onderling vergeleken, en je controleert de verbindingen voordat er iets wordt opgebouwd.",

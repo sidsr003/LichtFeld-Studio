@@ -3204,7 +3204,7 @@
     "processing": "处理中…",
     "automatic": "将在地图中自动查找它的起点。",
     "joined": "接续视频 {number} 的 {time} 处。",
-    "joined_late": "在本视频的 {time} 处匹配成功，之前的部分未使用。",
+    "joined_late": "本视频的 {start} 至 {end} 未使用。",
     "mode_manual": "逐段添加",
     "mode_auto": "一次全部",
     "auto_intro": "添加家里的所有视频。系统会先相互匹配，您确认衔接后才开始构建。",

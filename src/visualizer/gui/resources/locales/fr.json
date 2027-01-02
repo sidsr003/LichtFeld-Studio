@@ -3204,7 +3204,7 @@
     "processing": "traitement…",
     "automatic": "Son début sera recherché dans la carte.",
     "joined": "Prolonge la vidéo {number} à {time}.",
-    "joined_late": "Trouvée à {time} de cette vidéo ; ce qui précède n’est pas utilisé.",
+    "joined_late": "Le passage de {start} à {end} de cette vidéo n’est pas utilisé.",
     "mode_manual": "Vidéo par vidéo",
     "mode_auto": "Toutes à la fois",
     "auto_intro": "Ajoutez toutes les vidéos de votre maison. Elles sont d’abord comparées entre elles, et vous vérifiez les raccords avant toute construction.",

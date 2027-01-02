@@ -3204,7 +3204,7 @@
     "processing": "przetwarzanie…",
     "automatic": "Jego początek zostanie znaleziony na mapie.",
     "joined": "Kontynuuje film {number} od {time}.",
-    "joined_late": "Znaleziono w {time} tego filmu; to, co wcześniej, nie jest używane.",
+    "joined_late": "Fragment od {start} do {end} tego filmu nie jest używany.",
     "mode_manual": "Film po filmie",
     "mode_auto": "Wszystkie naraz",
     "auto_intro": "Dodaj wszystkie filmy z domu. Najpierw są porównywane ze sobą, a Ty sprawdzasz połączenia, zanim cokolwiek powstanie.",

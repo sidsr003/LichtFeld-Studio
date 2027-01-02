@@ -29,7 +29,7 @@ __lfs_panel_classes__ = ["CaptureHomePanel"]
 __lfs_panel_ids__ = ["lfs.capture_home"]
 
 MAX_THUMBNAILS = 150  # long videos are sampled
-LATE_JOIN_SECONDS = 2.0  # a video located later than this says so: what came before is not in the map
+LATE_JOIN_SECONDS = 2.0  # a skipped stretch at least this long is reported
 FINAL_REFINE_SECONDS = 120.0
 _CLOUD_INTERVAL_S = 1.0
 # The frames the Capture tab puts in a dataset by default: sharp, well spread, about 2 per second.
@@ -673,24 +673,29 @@ class CaptureHomePanel(Panel):
                 classes += " ch-video--failed"
             if index == MODEL.parent:
                 classes += " ch-video--selected"
-            join = self._join_text(video) if count or processing else ""
+            part = MODEL.parts[index] if index < len(MODEL.parts) else None
+            join = self._join_text(video, part) if count or processing else ""
             name = f"{index + 1}. {Path(video['path']).name}"
             # All at once, a video is added in parts: say which this is.
-            if index and index < len(MODEL.parts):
-                part = MODEL.parts[index]
+            if index and part:
                 key = "capture_home.backwards" if part.reverse else "capture_home.forwards"
                 name += " " + lf.ui.tr(key).format(time=clock(part.end if part.reverse else part.begin))
             records.append({"index": str(index), "name": name, "detail": detail, "join": join, "cls": classes})
         return records
 
-    def _join_text(self, video):
-        """Where the video was found to continue the map."""
+    def _join_text(self, video, part=None):
+        """Where the video was found to continue the map, and what was skipped to get there."""
         if not video.get("join"):
             return ""
         number, seconds, own_seconds = video["join"]
         text = lf.ui.tr("capture_home.joined").format(number=number + 1, time=clock(seconds))
-        if own_seconds >= LATE_JOIN_SECONDS:
-            text += " " + lf.ui.tr("capture_home.joined_late").format(time=clock(own_seconds))
+        # Tracking starts at one end of the part; what lies before the match is lost.
+        if part and part.reverse:
+            start, end = own_seconds, part.end
+        else:
+            start, end = part.begin if part else 0.0, own_seconds
+        if end - start >= LATE_JOIN_SECONDS:
+            text += " " + lf.ui.tr("capture_home.joined_late").format(start=clock(start), end=clock(end))
         return text
 
     def _moments(self):

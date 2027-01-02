@@ -3204,7 +3204,7 @@
     "processing": "procesando…",
     "automatic": "Su inicio se buscará en el mapa.",
     "joined": "Continúa el vídeo {number} en {time}.",
-    "joined_late": "Encontrado en {time} de este vídeo; lo anterior no se usa.",
+    "joined_late": "El tramo de {start} a {end} de este vídeo no se usa.",
     "mode_manual": "Vídeo a vídeo",
     "mode_auto": "Todos a la vez",
     "auto_intro": "Añada todos los vídeos de su casa. Primero se comparan entre sí y usted revisa las conexiones antes de construir nada.",

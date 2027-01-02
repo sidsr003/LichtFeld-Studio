@@ -3204,7 +3204,7 @@
     "processing": "처리 중…",
     "automatic": "시작 위치를 지도에서 찾습니다.",
     "joined": "동영상 {number}의 {time}에서 이어집니다.",
-    "joined_late": "이 동영상의 {time}에서 찾았습니다. 그 이전 부분은 사용되지 않습니다.",
+    "joined_late": "이 동영상의 {start}부터 {end}까지는 사용되지 않습니다.",
     "mode_manual": "하나씩",
     "mode_auto": "한꺼번에",
     "auto_intro": "집의 모든 동영상을 추가하세요. 먼저 서로 비교한 뒤, 만들기 전에 연결을 확인합니다.",

@@ -158,7 +158,7 @@ def test_a_start_can_be_left_to_be_found_and_is_then_shown(app):
     record = view._videos()[1]
     assert record["detail"] == STRINGS["capture_home"]["processing"] and "failed" not in record["cls"]
     assert record["join"] == ("Continues video 1 at 0:12.0. "
-                              "Found at 0:08.0 of this video; what comes before is not used.")
+                              "0:00.0 to 0:08.0 of this video is not used.")
 
 
 def _planner():
@@ -255,6 +255,14 @@ def test_all_videos_are_matched_reviewed_and_then_built(app, tmp_path):
     model.poll()
     assert session.added[-1] == "finish"
     assert view._videos()[2]["name"] == "3. bedroom.mp4 (backwards from 0:10.5)"
+    # Starting partway in is no loss here, the backward part covers the rest; a late match is.
+    session.videos[1]["join"] = (0, 12.0, 10.6)
+    session.videos[2]["join"] = (1, 10.5, 6.0)
+    session.publish("tracking")
+    model.poll()
+    forward, backward = view._videos()[1:]
+    assert forward["join"] == "Continues video 1 at 0:12.0."
+    assert backward["join"].endswith("0:06.0 to 0:10.5 of this video is not used.")
     session.publish("finished")
     model.poll()
     assert model.missing() == ["study.mp4"]

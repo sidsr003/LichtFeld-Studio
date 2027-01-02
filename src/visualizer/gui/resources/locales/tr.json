@@ -3216,7 +3216,7 @@
     "processing": "işleniyor…",
     "automatic": "Başlangıcı haritada aranacak.",
     "joined": "Video {number}, {time} anından devam ediyor.",
-    "joined_late": "Bu videonun {time} anında bulundu; öncesi kullanılmıyor.",
+    "joined_late": "Bu videonun {start} ile {end} arası kullanılmıyor.",
     "mode_manual": "Video video",
     "mode_auto": "Hepsi birden",
     "auto_intro": "Evinizin tüm videolarını ekleyin. Önce birbirleriyle eşleştirilir ve herhangi bir şey oluşturulmadan önce bağlantıları kontrol edersiniz.",

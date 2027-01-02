@@ -3217,7 +3217,7 @@
     "processing": "elaborazione…",
     "automatic": "Il suo inizio verrà cercato nella mappa.",
     "joined": "Prosegue il video {number} a {time}.",
-    "joined_late": "Trovato a {time} di questo video; quanto precede non viene usato.",
+    "joined_late": "Il tratto da {start} a {end} di questo video non viene usato.",
     "mode_manual": "Un video alla volta",
     "mode_auto": "Tutti insieme",
     "auto_intro": "Aggiungi tutti i video di casa. Vengono prima confrontati tra loro e controlli i collegamenti prima che venga costruito qualcosa.",

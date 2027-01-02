@@ -3216,7 +3216,7 @@
     "processing": "processing…",
     "automatic": "Its start will be found in the map.",
     "joined": "Continues video {number} at {time}.",
-    "joined_late": "Found at {time} of this video; what comes before is not used.",
+    "joined_late": "{start} to {end} of this video is not used.",
     "mode_manual": "Video by video",
     "mode_auto": "All at once",
     "auto_intro": "Add every video of your home. They are first matched against each other, and you check the connections before anything is built.",

@@ -3204,7 +3204,7 @@
     "processing": "wird verarbeitet…",
     "automatic": "Sein Anfang wird in der Karte gesucht.",
     "joined": "Schließt an Video {number} bei {time} an.",
-    "joined_late": "Bei {time} dieses Videos gefunden; alles davor wird nicht verwendet.",
+    "joined_late": "{start} bis {end} dieses Videos wird nicht verwendet.",
     "mode_manual": "Video für Video",
     "mode_auto": "Alle auf einmal",
     "auto_intro": "Fügen Sie alle Videos Ihres Zuhauses hinzu. Sie werden zuerst miteinander abgeglichen, und Sie prüfen die Verbindungen, bevor etwas aufgebaut wird.",
