@@ -31,6 +31,7 @@
 #include <slam/capture_mask.hpp>
 #include <slam/capture_source.hpp>
 #include <slam/session.hpp>
+#include <slam/video_matcher.hpp>
 
 namespace lfs::python {
     namespace {
@@ -300,6 +301,47 @@ namespace lfs::python {
             nb::arg("paths"),
             "Classify a mixed drag-and-drop list into SLAM videos, LiDAR containers (.mcap/.bag), image sequences, calibration JSON, and masks.");
 
+        nb::class_<slam::VideoMatcher>(module, "VideoMatcher")
+            .def(nb::init<>())
+            .def(
+                "run",
+                [](slam::VideoMatcher& matcher, const std::vector<std::string>& videos, const std::string& work_directory) {
+                    std::vector<std::filesystem::path> paths;
+                    for (const auto& video : videos)
+                        paths.push_back(core::utf8_to_path(video));
+                    slam::VideoMatches found;
+                    {
+                        nb::gil_scoped_release release;
+                        found = matcher.run(paths, core::utf8_to_path(work_directory));
+                    }
+                    nb::list video_list, match_list;
+                    for (const auto& video : found.videos) {
+                        nb::dict item;
+                        item["path"] = core::path_to_utf8(video.path);
+                        item["duration"] = video.duration;
+                        item["times"] = video.times;
+                        nb::list thumbnails;
+                        for (const auto& thumbnail : video.thumbnails)
+                            thumbnails.append(core::path_to_utf8(thumbnail));
+                        item["thumbnails"] = std::move(thumbnails);
+                        video_list.append(std::move(item));
+                    }
+                    for (const auto& match : found.matches)
+                        match_list.append(nb::make_tuple(match.first, match.first_time, match.second, match.second_time,
+                                                         match.inliers, match.support));
+                    nb::dict result;
+                    result["videos"] = std::move(video_list);
+                    result["matches"] = std::move(match_list);
+                    return result;
+                },
+                nb::arg("videos"), nb::arg("work_directory"),
+                "Find the moments at which videos of one house show the same place. Blocks; writes thumbnails into work_directory.")
+            .def("cancel", &slam::VideoMatcher::cancel)
+            .def("progress", [](const slam::VideoMatcher& matcher) {
+                const auto progress = matcher.progress();
+                return nb::make_tuple(progress.fraction, progress.message);
+            });
+
         nb::class_<slam::Session>(module, "Session")
             .def(nb::init<>())
             .def(
@@ -533,13 +575,13 @@ namespace lfs::python {
                 nb::arg("color_transform") = "", nb::arg("clip_color_transforms") = ClipColorTransforms{},
                 nb::arg("ignore_sky") = true,
                 nb::arg("house") = false)
-            .def("add_house_room", [](slam::Session& session, const std::string& video, const std::optional<uint32_t> from_video, const std::optional<double> from_time) {
+            .def("add_house_room", [](slam::Session& session, const std::string& video, const std::optional<uint32_t> from_video, const std::optional<double> from_time, const double begin, const std::optional<double> end, const bool reverse) {
                     if (from_video.has_value() != from_time.has_value())
                         throw std::invalid_argument("Give both from_video and from_time, or neither");
-                    slam::HouseRoom room{core::utf8_to_path(video), {}};
+                    slam::HouseRoom room{core::utf8_to_path(video), {}, begin, end, reverse};
                     if (from_video)
                         room.start = slam::HouseMoment{*from_video, *from_time};
-                    session.addHouseRoom(std::move(room)); }, nb::arg("video"), nb::arg("from_video") = nb::none(), nb::arg("from_time") = nb::none(), "Continue a waiting house session with a video that starts from_time seconds into video from_video. Without them, its start is searched for in the whole map.")
+                    session.addHouseRoom(std::move(room)); }, nb::arg("video"), nb::arg("from_video") = nb::none(), nb::arg("from_time") = nb::none(), nb::kw_only(), nb::arg("begin") = 0.0, nb::arg("end") = nb::none(), nb::arg("reverse") = false, "Continue a waiting house session with a video, or its part from begin to end seconds, read backwards if reverse. It starts from_time seconds into house video from_video. Without those, its start is searched for in the whole map.")
             .def("finish_house", &slam::Session::finishHouse, "End a waiting house session and finish its map.")
             .def("gravity_alignment", [](const slam::Session& session) {
                 const auto snapshot = session.snapshot();

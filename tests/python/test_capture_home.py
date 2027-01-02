@@ -40,8 +40,9 @@ class _Session:
     def snapshot(self, since):
         return None if since == self.revision else dict(self.state)
 
-    def add_house_room(self, video, from_video=None, from_time=None):
+    def add_house_room(self, video, from_video=None, from_time=None, **part):
         self.added.append((video, from_video, from_time))
+        self.part = part
 
     def finish_house(self):
         self.added.append("finish")
@@ -158,6 +159,107 @@ def test_a_start_can_be_left_to_be_found_and_is_then_shown(app):
     assert record["detail"] == STRINGS["capture_home"]["processing"] and "failed" not in record["cls"]
     assert record["join"] == ("Continues video 1 at 0:12.0. "
                               "Found at 0:08.0 of this video; what comes before is not used.")
+
+
+def _planner():
+    return import_module("lfs_plugins.capture_home_plan")
+
+
+# (first video, seconds, second video, seconds, matched points, neighbours that match)
+_MATCHES = [(0, 12.0, 1, 10.0, 200, 5),
+            (0, 20.0, 2, 0.5, 60, 4),
+            (1, 25.0, 2, 8.0, 150, 5),
+            (0, 3.0, 3, 4.0, 90, 1)]  # a single frame that looks alike
+
+
+def test_the_strongest_solid_matches_join_the_videos(app):
+    planning = _planner()
+    root = planning.default_root(4, _MATCHES)
+    assert root == 1
+    joins = planning.plan(4, _MATCHES, root)
+    assert (joins[0].parent, joins[0].child_time) == (1, 12.0)
+    assert (joins[2].parent, joins[2].parent_time, joins[2].child_time) == (1, 25.0, 8.0)
+    assert not joins[3].included  # left for the user to place
+
+    # Starting the map elsewhere keeps the connections and turns them round.
+    joins = planning.reroot(4, _MATCHES, joins, 1, 2)
+    assert (joins[1].parent, joins[1].parent_time, joins[1].child_time) == (2, 8.0, 25.0)
+    assert joins[0].parent == 1 and 2 not in joins
+    assert planning.leads_to_root(joins, 0, 2)
+    assert planning.makes_loop(joins, 1, 0) and not planning.makes_loop(joins, 0, 2)
+
+
+def test_each_video_is_built_forwards_and_then_backwards_from_its_join(app):
+    planning = _planner()
+    joins = planning.plan(3, _MATCHES[:3], 0)
+    steps = planning.build_steps(0, joins, _MATCHES[:3], [40.0, 30.0, 20.0])
+    forward = next(steps)
+    assert (forward.video, forward.begin, forward.end, forward.reverse, forward.start) == (1, 10.0, None, False,
+                                                                                         (0, 12.0))
+    backward = steps.send(1)
+    assert (backward.video, backward.begin, backward.end, backward.reverse, backward.start) == (1, 0.0, 10.0, True,
+                                                                                              (1, 10.0))
+    # Video 2 joins video 1, in the part of it that holds the moment.
+    forward = steps.send(2)
+    assert (forward.video, forward.begin, forward.start) == (2, 8.0, (1, 25.0))
+
+    # It does not connect there, so its other solid match is tried; too near the start to split off.
+    other = steps.send(None)
+    assert (other.video, other.begin, other.reverse, other.start) == (2, 0.5, False, (0, 20.0))
+    with pytest.raises(StopIteration) as done:
+        steps.send(4)
+    assert done.value.value == {0, 1, 2}
+
+
+def test_all_videos_are_matched_reviewed_and_then_built(app, tmp_path):
+    model, session = app.model, app.session
+    names = ["hall", "bedroom", "study"]
+    videos = [{"path": f"/videos/{name}.mp4", "duration": 30.0, "times": [i / 2 for i in range(60)],
+               "thumbnails": [f"/missing/{name}{i}.jpg" for i in range(60)]} for name in names]
+    app.lf.slam.discover_video_files = lambda _folder: [video["path"] for video in videos]
+    app.lf.slam.VideoMatcher = lambda: SimpleNamespace(
+        run=lambda paths, _work: {"videos": videos, "matches": [(0, 12.0, 1, 10.0, 200, 5)]},
+        cancel=lambda: None, progress=lambda: (0.5, "Reading"))
+    panel = import_module("lfs_plugins.capture_home_panel")
+    panel.MODEL = model
+    view = panel.CaptureHomePanel()
+
+    model.auto = True
+    model.add_folder(str(tmp_path))
+    model.find_matches()
+    model.match_future.result()
+    model.poll()
+    assert model.stage == "review" and model.root == 0 and model.can_build()
+    bedroom, study = view._cards()
+    assert bedroom["detail"] == "200 matching points" and study["cls"] == "ch-card ch-card--out"
+
+    model.step(1, "child", 1)  # the user nudges one end by a frame
+    assert (model.joins[1].child_time, model.joins[1].manual) == (10.5, True)
+    model.other_video(2)
+    assert model.joins[2].parent == 1 and model.joins[2].included
+    model.toggle_included(2)
+
+    model.build()
+    assert session.started[0] == "/videos/hall.mp4" and session.started[1]["house"]
+    session.ask("/videos/hall.mp4")
+    model.poll()
+    assert session.added[-1] == ("/videos/bedroom.mp4", 0, 12.0)
+    assert session.part == {"begin": 10.5, "end": None, "reverse": False}
+    model.poll()
+    assert len(session.added) == 1  # asked once per invitation
+    session.ask("/videos/bedroom.mp4")
+    model.poll()
+    assert session.added[-1] == ("/videos/bedroom.mp4", 1, 10.5)
+    assert session.part == {"begin": 0.0, "end": 10.5, "reverse": True}
+    session.ask("/videos/bedroom.mp4")
+    model.poll()
+    assert session.added[-1] == "finish"
+    assert view._videos()[2]["name"] == "3. bedroom.mp4 (backwards from 0:10.5)"
+    session.publish("finished")
+    model.poll()
+    assert model.missing() == ["study.mp4"]
+    model.reset()
+    assert model.stage == "collect" and len(model.sources) == 3
 
 
 def test_a_video_that_will_not_open_can_be_chosen_again(app):

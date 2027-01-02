@@ -22,10 +22,13 @@ namespace lfs::slam {
         double time = 0.0;  // seconds into that video
     };
 
-    // The next video, and where it starts.
+    // The next video, or a part of it, and where it starts.
     struct HouseRoom {
         std::filesystem::path video;
         std::optional<HouseMoment> start; // empty: searched for in the whole map
+        double begin = 0.0;               // seconds: the part of the video to use
+        std::optional<double> end;        // empty: to the end
+        bool reverse = false;             // track that part backwards, from `end` to `begin`
     };
 
     // Where a video was found to continue.

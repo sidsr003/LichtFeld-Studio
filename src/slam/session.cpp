@@ -10,6 +10,7 @@
 #include "depth.hpp"
 #include "depth_orientation.hpp"
 #include "engine/camera_model.hpp"
+#include "engine/reverse_reader.hpp"
 #include "engine/slam_engine.hpp"
 #include "gpmf_metadata.hpp"
 #include "gpu_service.hpp"
@@ -4155,6 +4156,18 @@ namespace lfs::slam {
                         };
                         AutoDynamicMasker auto_masker;
                         std::optional<HouseRoom> pending_room;
+                        // The part of the current house video being read, and its reader if backwards.
+                        std::optional<HouseRoom> part;
+                        std::optional<engine::ReverseReader<VideoFrame>> backwards;
+                        double part_end = 0.0;
+                        const auto next_frame = [&](VideoFrame& frame) {
+                            if (!active_video)
+                                return false;
+                            if (backwards)
+                                return backwards->read(*active_video, frame);
+                            return active_video->next(frame, local_next_timestamp) &&
+                                   !(part && part->end && frame.timestamp >= *part->end);
+                        };
                         // Waits for the user's next house video that opens. Empty once finished.
                         auto next_house_room = [&]() -> std::optional<HouseRoom> {
                             std::string error;
@@ -4197,8 +4210,10 @@ namespace lfs::slam {
                             if (finish_decode.load(std::memory_order_seq_cst) || stop.stop_requested())
                                 break;
                             QueuedFrame queued;
-                            if (!active_video || !active_video->next(queued.frame, local_next_timestamp)) {
+                            if (!next_frame(queued.frame)) {
                                 ++clip_idx;
+                                part.reset();
+                                backwards.reset();
                                 if (clip_idx >= clip_paths.size()) {
                                     if (!house)
                                         break;
@@ -4208,6 +4223,7 @@ namespace lfs::slam {
                                     clip_paths.push_back(room->video);
                                     probed_offsets.push_back(last_emitted_global_t + 1.0);
                                     clip_clocks.push_back({0, mono_seq_fps});
+                                    part = room;
                                     pending_room = std::move(room);
                                 }
                                 clip_offset = std::max(
@@ -4244,6 +4260,13 @@ namespace lfs::slam {
                                 }
                                 pending_clip_cal = clip_cal.scaled(active_video->width(), active_video->height());
                                 local_next_timestamp = 0.0;
+                                if (part && part->reverse) {
+                                    part_end = part->end.value_or(active_video->duration() + 1.0);
+                                    backwards.emplace(part->begin, part_end, 1.0 / options.target_fps);
+                                } else if (part && part->begin > 0.0) {
+                                    active_video->seek(std::max(0.0, part->begin - 0.5));
+                                    local_next_timestamp = part->begin;
+                                }
                                 continue;
                             }
                             const double local_t = queued.frame.timestamp;
@@ -4253,7 +4276,15 @@ namespace lfs::slam {
                             queued.frame.source_local_timestamp = local_t;
                             queued.frame.source_image_width = active_video->sourceWidth();
                             queued.frame.source_image_height = active_video->sourceHeight();
-                            queued.frame.timestamp = clip_offset + local_t;
+                            // Tracking time runs forwards even where the video is read backwards.
+                            queued.frame.timestamp = clip_offset + (backwards ? part_end - local_t : local_t);
+                            if (backwards) {
+                                // Motion sensor readings would run the wrong way.
+                                queued.frame.orientation.reset();
+                                queued.frame.gravity_down_optical.reset();
+                                queued.frame.gps_position_enu.reset();
+                                queued.frame.orientation_samples = 0;
+                            }
                             const uint64_t src_idx =
                                 queued.frame.reader_source_frame_index
                                     ? clip_clocks[clip_idx].start_frame + *queued.frame.reader_source_frame_index
@@ -5097,6 +5128,8 @@ namespace lfs::slam {
     void Session::addHouseRoom(HouseRoom room) {
         if (!core::native_fs::is_regular_file(room.video))
             throw std::invalid_argument("Choose an existing video file");
+        if (!(std::isfinite(room.begin) && room.begin >= 0.0) || (room.end && !(*room.end > room.begin)))
+            throw std::invalid_argument("The part of the video must start at 0 or later and end after its start");
         std::lock_guard lock(impl_->mutex);
         const auto mailbox = runningHouse(impl_->house_mailbox, *impl_->latest);
         const auto& videos = impl_->latest->house->videos;

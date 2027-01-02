@@ -2708,6 +2708,13 @@ if(TARGET lfs_slam)
     add_test(NAME slam_join_gate_tests COMMAND $<TARGET_FILE:slam_join_gate_tests> --gtest_color=no)
     set_tests_properties(slam_join_gate_tests PROPERTIES LABELS "slam;fast;cpu" TIMEOUT 60)
 
+    add_executable(slam_frame_pairing_tests test_slam_frame_pairing.cpp)
+    target_include_directories(slam_frame_pairing_tests PRIVATE ${PROJECT_SOURCE_DIR}/src/slam)
+    target_link_libraries(slam_frame_pairing_tests PRIVATE Eigen3::Eigen GTest::gtest_main)
+    target_compile_features(slam_frame_pairing_tests PRIVATE cxx_std_23)
+    add_test(NAME slam_frame_pairing_tests COMMAND $<TARGET_FILE:slam_frame_pairing_tests> --gtest_color=no)
+    set_tests_properties(slam_frame_pairing_tests PROPERTIES LABELS "slam;fast;cpu" TIMEOUT 60)
+
     add_executable(slam_gravity_tests test_slam_gravity.cpp)
     target_include_directories(slam_gravity_tests PRIVATE
         ${PROJECT_SOURCE_DIR}/src

@@ -42,6 +42,14 @@ The video list shows where each video was found to continue, for example *Contin
 
 Either way, a doorway filmed from the opposite side is rarely recognised. Start each video looking the same way as an earlier one did.
 
+### All at once
+
+Choose **All at once** to add every video up front, portrait or landscape, as long as one camera and lens shot them.
+
+1. **Add video** or **Add folder**, then **Find matches**. Every video is compared with every other, two frames a second, and the best places are checked geometrically, refined to a few frames and confirmed by the moments around them.
+2. **Check the connections.** Each video but the first has a card with the two frames that join it. Step either frame with `<` and `>`, take the **Next suggestion**, pick **Other video**, **Leave out** a video, or **Start map here**. A video without a solid match is left out until you place it.
+3. **Build the map.** Each video is tracked forwards from its join and then backwards from it to its start, with the same refinement between parts as above. If a join fails, the next solid match is tried, except where you set the frames yourself.
+
 **Refine after every video** is on by default. After each video, and at the end, it runs LichtFeld's usual finishing pass: more matching between overlapping views, loop closing and global bundle adjustment. The next video is then matched against the refined map. Turning it off skips all of that, so rooms stay as they were tracked, usually less accurately.
 
 Dense points are made after **Finish house**, in one pass over the final map, so only sparse points are shown while rooms are being added.

@@ -36,14 +36,26 @@ def classify_capture_drop(paths: Sequence[str]) -> dict:
     Classify a mixed drag-and-drop list into SLAM videos, LiDAR containers (.mcap/.bag), image sequences, calibration JSON, and masks.
     """
 
+class VideoMatcher:
+    def __init__(self) -> None: ...
+
+    def run(self, videos: Sequence[str], work_directory: str) -> dict:
+        """
+        Find the moments at which videos of one house show the same place. Blocks; writes thumbnails into work_directory.
+        """
+
+    def cancel(self) -> None: ...
+
+    def progress(self) -> tuple[float, str]: ...
+
 class Session:
     def __init__(self) -> None: ...
 
     def start(self, video: object, calibration: str = '', width: int = 1920, fps: float = 30.0, realtime: bool = False, use_orientation: bool = True, depth_detail: bool = True, decoder: str = 'auto', progressive_depth: bool = True, maximum_frames: int = 0, color_matrix: str = 'legacy', feature_overlap: bool = True, camera_vendor: str = 'auto', start_time: float = 0.0, depth_method: str = 'auto', learned_depth_refinement: bool = True, learned_depth_refinement_sources: int = 5, learned_depth_refinement_diverse: bool = True, learned_depth_refinement_pyramid: bool = True, surface_policy: str = 'balanced', final_drain_budget_seconds: float = 30.0, no_dense: bool = False, feature_extract_width: int = 0, sift_octaves: int = 4, sift_filter_max_extrema: int = 4000, sift_pipeline_overlap: bool = True, tracker_cpu_affinity: bool = False, save_camera_images: bool = False, final_sparse_ba_budget_seconds: float = 85.0, rig_display_interval_s: float = 0.5, gravity_leveling: bool = True, depth_calibration: str = 'scale', depth_view_gate: str = 'permissive', depth_tokens: int = 972, surface_consolidation: str = 'on', rig_face_size: int = 512, capture_range: lichtfeld.capture.CaptureRange | None = None, capture_masks: lichtfeld.capture.CaptureMaskSpec | None = None, videos: Sequence[str] = [], bulk_publish_interval: float = 0.2, parallel_submap_workers: int = 0, auto_order_clips: bool = True, auto_dynamic_mask: bool = False, work_directory: str = '', packed_fisheye_layout: str = '', reverse_packed_lenses: bool = False, assume_equirectangular: bool = False, capture_source: lichtfeld.capture.CaptureSource | None = None, operator_mask: bool = True, *, convert_hdr_to_sdr: bool | None = None, color_transform: str = '', clip_color_transforms: Mapping[str, str] = {}, ignore_sky: bool = True, house: bool = False) -> None: ...
 
-    def add_house_room(self, video: str, from_video: int | None = None, from_time: float | None = None) -> None:
+    def add_house_room(self, video: str, from_video: int | None = None, from_time: float | None = None, *, begin: float = 0.0, end: float | None = None, reverse: bool = False) -> None:
         """
-        Continue a waiting house session with a video that starts from_time seconds into video from_video. Without them, its start is searched for in the whole map.
+        Continue a waiting house session with a video, or its part from begin to end seconds, read backwards if reverse. It starts from_time seconds into house video from_video. Without those, its start is searched for in the whole map.
         """
 
     def finish_house(self) -> None:

@@ -7,7 +7,12 @@
   <div class="ch-root">
     <span class="section-label">@tr:capture_home.title</span>
 
-    <div data-if="is_idle">
+    <div class="ch-chips" data-if="choosing_mode">
+      <span class="ch-chip" data-class-is-on="manual_mode" data-event-click="mode_manual">@tr:capture_home.mode_manual</span>
+      <span class="ch-chip" data-class-is-on="auto_mode" data-event-click="mode_auto">@tr:capture_home.mode_auto</span>
+    </div>
+
+    <div data-if="is_manual_setup">
       <p class="text-disabled">@tr:capture_home.intro</p>
       <button class="btn btn--secondary ch-wide" data-event-click="browse_first">@tr:capture_home.choose_first</button>
       <p data-if="can_start">{{first_video}}</p>
@@ -16,6 +21,61 @@
         <span class="ch-chip" data-class-is-on="refine" data-event-click="toggle_refine" title="@tr:capture_home.refine_hint">@tr:capture_home.refine</span>
       </div>
       <button class="btn btn--primary ch-wide" data-attrif-disabled="!can_start" data-event-click="start">@tr:capture_home.start</button>
+    </div>
+
+    <div data-if="is_collect">
+      <p class="text-disabled">@tr:capture_home.auto_intro</p>
+      <button class="btn btn--secondary ch-wide" data-event-click="add_video">@tr:capture_home.add_video</button>
+      <button class="btn btn--secondary ch-wide" data-event-click="add_folder">@tr:capture_home.add_folder</button>
+      <div class="ch-video" data-for="source : sources">
+        <span class="ch-video__name">{{source.name}}</span>
+        <span class="ch-video__detail" data-event-click="remove_video(source.index)">@tr:capture_home.remove</span>
+      </div>
+      <button class="btn btn--primary ch-wide" data-attrif-disabled="!can_match" data-event-click="find_matches">@tr:capture_home.find_matches</button>
+    </div>
+
+    <div data-if="is_matching">
+      <p>{{matching_text}}</p>
+      <button class="btn btn--secondary ch-wide" data-event-click="cancel_matching">@tr:capture_home.cancel</button>
+    </div>
+
+    <div data-if="is_review">
+      <p class="text-disabled">@tr:capture_home.review_hint</p>
+      <p>{{root_text}}</p>
+      <div data-for="card : cards" data-attr-class="card.cls">
+        <p class="ch-card__title">{{card.title}}</p>
+        <div class="ch-pair">
+          <div class="ch-side">
+            <div class="ch-side__image" data-attr-style="card.parent_style"></div>
+            <div class="ch-side__step">
+              <span class="ch-chip" data-event-click="parent_back(card.index)">&lt;</span>
+              <span class="ch-side__time">{{card.parent_time}}</span>
+              <span class="ch-chip" data-event-click="parent_on(card.index)">&gt;</span>
+            </div>
+          </div>
+          <div class="ch-side">
+            <div class="ch-side__image" data-attr-style="card.child_style"></div>
+            <div class="ch-side__step">
+              <span class="ch-chip" data-event-click="child_back(card.index)">&lt;</span>
+              <span class="ch-side__time">{{card.child_time}}</span>
+              <span class="ch-chip" data-event-click="child_on(card.index)">&gt;</span>
+            </div>
+          </div>
+        </div>
+        <p class="text-disabled">{{card.detail}}</p>
+        <div class="ch-chips">
+          <span class="ch-chip" data-event-click="next_suggestion(card.index)">@tr:capture_home.next_suggestion</span>
+          <span class="ch-chip" data-event-click="other_video(card.index)">@tr:capture_home.other_video</span>
+          <span class="ch-chip" data-event-click="toggle_included(card.index)">{{card.toggle}}</span>
+          <span class="ch-chip" data-event-click="set_root(card.index)">@tr:capture_home.start_here</span>
+        </div>
+      </div>
+      <div class="ch-chips">
+        <span class="ch-chip" data-class-is-on="dense" data-event-click="toggle_dense">@tr:capture_home.dense</span>
+        <span class="ch-chip" data-class-is-on="refine" data-event-click="toggle_refine" title="@tr:capture_home.refine_hint">@tr:capture_home.refine</span>
+      </div>
+      <button class="btn btn--primary ch-wide" data-attrif-disabled="!can_build" data-event-click="build">@tr:capture_home.build</button>
+      <button class="btn btn--secondary ch-wide" data-event-click="back">@tr:capture_home.back</button>
     </div>
 
     <p data-if="status != ''">{{status}}</p>
@@ -51,7 +111,7 @@
       <button class="btn btn--primary ch-wide" data-attrif-disabled="!can_export" data-event-click="export">@tr:capture_home.export</button>
     </div>
 
-    <button class="btn btn--secondary ch-wide ch-discard" data-if="!is_idle" data-attrif-disabled="!can_export" data-event-click="discard">@tr:capture_home.discard</button>
+    <button class="btn btn--secondary ch-wide ch-discard" data-if="can_discard" data-attrif-disabled="!can_export" data-event-click="discard">@tr:capture_home.discard</button>
   </div>
 </body>
 </rml>

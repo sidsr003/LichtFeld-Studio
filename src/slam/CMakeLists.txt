@@ -34,6 +34,7 @@ add_library(lfs_slam STATIC
     rig_session.cpp
     rig_depth.cpp
     sift_matcher.cpp
+    video_matcher.cpp
     engine/imu.cpp
     engine/geometry.cpp
     engine/place_db.cpp

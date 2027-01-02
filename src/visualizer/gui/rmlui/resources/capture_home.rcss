@@ -21,3 +21,13 @@
 /* Square, so that a rotated portrait frame stays inside its cell. */
 .ch-moment__image { width: 100dp; height: 100dp; background-color: #00000060; }
 .ch-moment__time { text-align: center; }
+
+.ch-card { display: block; margin-bottom: 8dp; padding: 6dp; border: 1dp #8a8f98; }
+.ch-card--weak { border-color: #d29922; }
+.ch-card--out { border-color: #f85149; }
+.ch-card__title { word-break: break-word; }
+.ch-pair { display: flex; margin-bottom: 6dp; }
+.ch-side { flex: 1 1 0; min-width: 0; margin-right: 6dp; }
+.ch-side__image { width: 100%; height: 160dp; background-color: #00000060; }
+.ch-side__step { display: flex; align-items: center; justify-content: center; margin-top: 4dp; }
+.ch-side__time { margin-right: 6dp; }
